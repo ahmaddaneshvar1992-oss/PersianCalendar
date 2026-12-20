@@ -8,41 +8,26 @@ on:
 
 jobs:
   build:
-    name: Build installable APK
+    name: Build installable APKs (public + admin)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
 
       # نسخهٔ ۱.۱۱.۳۲ (بازرسی امنیتی): کیستور امضا دیگر نباید داخل مخزن عمومی باشد.
-      # تا وقتی Secret «KEYSTORE_JKS_B64» تعریف نشده، از فایل موقت داخل مخزن استفاده
-      # می‌شود تا CI نشکند؛ پس از تعریف Secret، فایل از مخزن حذف خواهد شد.
-      - name: Restore or create signing keystore
+      # از ۱.۱۱.۵۴ کیستور فقط در Secret «KEYSTORE_JKS_B64» است و این مرحله آن را
+      # بازگردانی می‌کند؛ بدون Secret بیلد CI به‌هیچ‌وجه امضای Release درست نخواهد داشت.
+      - name: Restore signing keystore from Secret
         env:
           KEYSTORE_JKS_B64: ${{ secrets.KEYSTORE_JKS_B64 }}
-          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
-          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
         run: |
           mkdir -p signing
           if [ -n "$KEYSTORE_JKS_B64" ]; then
             echo "$KEYSTORE_JKS_B64" | base64 -d > signing/badkhan-release.jks
             echo "کیستور امضا از Secret بازگردانی شد ✓"
-          elif [ -f signing/badkhan-release.jks ]; then
-            echo "استفاده از کیستور موجود در مخزن"
           else
-            echo "⚠ Secret KEYSTORE_JKS_B64 تعریف نشده — ساخت کیستور موقت برای بیلد CI (برای انتشار در کافه‌بازار حتماً KEYSTORE_JKS_B64 را در Secrets تنظیم کنید)"
-            STORE_PW="${KEYSTORE_STORE_PASSWORD:-BadkhanRelease2026}"
-            KEY_PW="${KEYSTORE_KEY_PASSWORD:-BadkhanRelease2026}"
-            keytool -genkeypair -noprompt \
-              -keystore signing/badkhan-release.jks \
-              -storetype JKS \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -alias badkhan \
-              -storepass "$STORE_PW" \
-              -keypass "$KEY_PW" \
-              -dname "CN=Badkhan, OU=App, O=Badkhan, L=Tehran, S=Tehran, C=IR"
+            echo "::error::Secret KEYSTORE_JKS_B64 تعریف نشده است — بیلد Release بدون کیستور رسمی انجام نمی‌شود"
+            exit 1
           fi
 
       - name: Set up JDK 17
@@ -54,10 +39,12 @@ jobs:
       - name: Setup Gradle with cache
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run public unit tests
+      # نسخهٔ ۱.۱۱.۵۴ — build.gradle به ساختار فلاور (public/admin) رفت؛
+      # تسک‌های تست به‌ترتیب فلاور صدا زده می‌شوند.
+      - name: Run unit tests (public + admin)
         run: |
           chmod +x gradlew
-          ./gradlew :app:testReleaseUnitTest --stacktrace
+          ./gradlew :app:testPublicReleaseUnitTest :app:testAdminReleaseUnitTest --stacktrace
 
       - name: Upload test report on failure
         if: failure()
@@ -67,7 +54,7 @@ jobs:
           path: app/build/reports/tests/
           if-no-files-found: ignore
 
-      - name: Build public release APK
+      - name: Build release APKs (both flavors)
         env:
           KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
           KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
@@ -79,44 +66,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: PersianCalendar-public-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/public/release/*.apk
           if-no-files-found: error
-
-      - name: Switch CI runner workspace to admin sourceSet
-        run: |
-          python3 -c '
-          from pathlib import Path
-          p = Path("app/build.gradle.kts")
-          txt = p.read_text(encoding="utf-8")
-          old = "        getByName(\"main\") {\n            java.srcDir(\"src/public/java\")\n        }"
-          new = (
-              "        getByName(\"main\") {\n"
-              "            java.srcDir(\"src/admin/java\")\n"
-              "        }\n"
-              "        getByName(\"test\") {\n"
-              "            java.srcDir(\"src/testAdmin/java\")\n"
-              "        }"
-          )
-          assert old in txt, "Expected main sourceSet block not found"
-          p.write_text(txt.replace(old, new, 1), encoding="utf-8")
-          '
-          mkdir -p app/src/release/res/values
-          cp app/src/admin/res/values/colors.xml app/src/release/res/values/colors.xml
-          cp app/src/admin/res/values/strings.xml app/src/release/res/values/strings.xml
-          rm -rf app/build/outputs/apk/release
-
-      - name: Run admin unit tests & build admin APK
-        env:
-          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
-          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
-        run: |
-          ./gradlew :app:testReleaseUnitTest :app:assembleRelease --stacktrace
 
       - name: Upload admin APK artifact (فقط برای مدیر — وارد Release عمومی نمی‌شود)
         uses: actions/upload-artifact@v4
         with:
           name: PersianCalendar-admin-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/admin/release/*.apk
           if-no-files-found: error
 
   release:
