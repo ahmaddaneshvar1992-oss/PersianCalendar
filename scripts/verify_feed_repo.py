@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 FEED_REPO = Path("/home/z/my-project/PersianCalendar-feed")
-MAIN_REPO = Path("/home/z/my-project/PersianCalendar")
+MAIN_REPO = Path("/home/z/my-project/workspace/persiancalendar")
 
 PINS = [
     "lpVtz80eClDZSxdm+GmxmBXuu3VN7ObOvjuTpQiQ6HI=",

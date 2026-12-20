@@ -32,20 +32,20 @@ enum class ThemeMode(val label: String) {
 
 /** پالت رنگ اپلیکیشن */
 enum class AccentPalette(val label: String) {
-    GREEN("سبز کلاسیک"),
-    TEAL("فیروزه‌ای"),
-    BLUE("آبی"),
-    PURPLE("بنفش");
+    GREEN("زمرد و طلا"),
+    TEAL("فیروزه‌ای و طلا"),
+    BLUE("سرمه‌ای و طلا"),
+    PURPLE("لاجوردی و طلا");
 
     companion object {
-        fun fromOrdinal(i: Int) = entries.getOrElse(i) { GREEN }
+        fun fromOrdinal(i: Int) = entries.getOrElse(i) { BLUE }
     }
 }
 
 /** داده‌های تنظیمات به‌صورت یکجا برای UI (نسخه ۱.۱۱.۵: فیلدهای تبلیغات حذف شدند) */
 data class AppSettings(
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val accent: AccentPalette = AccentPalette.GREEN,
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val accent: AccentPalette = AccentPalette.BLUE,
     val persianDigits: Boolean = true,
     val showHijri: Boolean = true,
     val cityIndex: Int = Cities.DEFAULT_INDEX,
@@ -102,7 +102,16 @@ data class AppSettings(
     val densityMode: Boolean = false,
     // ---------- نسخهٔ ۱.۱۱.۴۱: ذکر روزهای هفته ----------
     /** کارت «ذکر امروز» در صفحه اصلی + بخش «ذکر روز» در پنل جزئیات (پیش‌فرض: روشن) */
-    val showWeekdayAzkar: Boolean = true
+    val showWeekdayAzkar: Boolean = true,
+    // ---------- ویژگی‌های جدید: روزه‌داری، نشانگرهای قمری و چیدمان کارت‌ها ----------
+    /** نمایش کارت حالت روزه‌داری (امساک و افطار) در صفحه اصلی تقویم */
+    val fastingModeEnabled: Boolean = true,
+    /** نمایش نشانگرهای ظریف قمر در عقرب و ایام‌البیض در تقویم */
+    val showLunarCellBadges: Boolean = true,
+    /** ترتیب کارت‌های صفحه اصلی (شناسه HomeCardId با ویرگول جدا شده) */
+    val homeCardOrder: String = "",
+    /** کارت‌های پنهان‌شده صفحه اصلی (شناسه HomeCardId با ویرگول جدا شده) */
+    val homeCardsHidden: String = ""
     // نسخهٔ ۱.۱۱.۳۰ (بازرسی امنیتی): adminPin و githubToken به AdminSecrets
     // (فلاور «admin») منتقل شدند — در APK عمومی نه فیلدی هست، نه کلید DataStore،
     // نه کد انتشار؛ پنل مدیریت اصلاً در نسخهٔ عمومی کامپایل نمی‌شود.
@@ -145,13 +154,18 @@ class SettingsRepository(private val context: Context) {
         // ---------- نسخه ۱.۱۱.۱۶: مشخصات کاربر (جنسیت و تاریخ تولد) ----------
         val PROFILE_GENDER = stringPreferencesKey("profile_gender")
         val PROFILE_BIRTH = stringPreferencesKey("profile_birth")
+        // ---------- ویژگی‌های جدید: روزه‌داری، نشانگرهای قمری و چیدمان کارت‌ها ----------
+        val FASTING_MODE_ENABLED = booleanPreferencesKey("fasting_mode_enabled")
+        val SHOW_LUNAR_CELL_BADGES = booleanPreferencesKey("show_lunar_cell_badges")
+        val HOME_CARD_ORDER = stringPreferencesKey("home_card_order")
+        val HOME_CARDS_HIDDEN = stringPreferencesKey("home_cards_hidden")
         // (کلیدهای تبلیغات نسخه‌های قدیمی در DataStore بی‌اثر مانده‌اند — نسخه ۱.۱۱.۵)
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
         AppSettings(
-            themeMode = ThemeMode.fromOrdinal(p[Keys.THEME] ?: 0),
-            accent = AccentPalette.fromOrdinal(p[Keys.ACCENT] ?: 0),
+            themeMode = ThemeMode.fromOrdinal(p[Keys.THEME] ?: ThemeMode.DARK.ordinal),
+            accent = AccentPalette.fromOrdinal(p[Keys.ACCENT] ?: AccentPalette.BLUE.ordinal),
             persianDigits = p[Keys.PERSIAN_DIGITS] ?: true,
             showHijri = p[Keys.SHOW_HIJRI] ?: true,
             cityIndex = p[Keys.CITY] ?: Cities.DEFAULT_INDEX,
@@ -173,7 +187,11 @@ class SettingsRepository(private val context: Context) {
             showWeekNumber = p[Keys.SHOW_WEEK_NUMBER] ?: false,
             weekStartSaturday = p[Keys.WEEK_START_SATURDAY] ?: true,
             densityMode = p[Keys.DENSITY_MODE] ?: false,
-            showWeekdayAzkar = p[Keys.SHOW_WEEKDAY_AZKAR] ?: true
+            showWeekdayAzkar = p[Keys.SHOW_WEEKDAY_AZKAR] ?: true,
+            fastingModeEnabled = p[Keys.FASTING_MODE_ENABLED] ?: true,
+            showLunarCellBadges = p[Keys.SHOW_LUNAR_CELL_BADGES] ?: true,
+            homeCardOrder = p[Keys.HOME_CARD_ORDER] ?: "",
+            homeCardsHidden = p[Keys.HOME_CARDS_HIDDEN] ?: ""
         )
     }
 
@@ -240,8 +258,12 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.PROFILE_BIRTH] = "$jy/$jm/$jd" }
 
     // ---------- نسخهٔ ۱.۱۱.۳۵: سبک آیکون نوار وضعیت + کارت تولد ----------
-    suspend fun setBirthdayCardVisible(b: Boolean) =
-        context.dataStore.edit { it[Keys.BIRTHDAY_VISIBLE] = b }
+    suspend fun setBirthdayCardVisible(b: Boolean) = context.dataStore.edit { p ->
+        p[Keys.BIRTHDAY_VISIBLE] = b
+        val hidden = HomeLayoutLogic.parseHidden(p[Keys.HOME_CARDS_HIDDEN] ?: "").toMutableSet()
+        if (b) hidden.remove(HomeCardId.BIRTHDAY) else hidden.add(HomeCardId.BIRTHDAY)
+        p[Keys.HOME_CARDS_HIDDEN] = HomeLayoutLogic.serializeHidden(hidden)
+    }
 
     // ---------- نسخهٔ ۱.۱۱.۳۹: نمای ماهانهٔ بهبودیافته — اعمال فوری و ماندگار ----------
     suspend fun setShowGregorianInCells(b: Boolean) =
@@ -258,8 +280,46 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.DENSITY_MODE] = b }
 
     // ---------- نسخهٔ ۱.۱۱.۴۱: ذکر روزهای هفته — اعمال فوری و ماندگار ----------
-    suspend fun setShowWeekdayAzkar(b: Boolean) =
-        context.dataStore.edit { it[Keys.SHOW_WEEKDAY_AZKAR] = b }
+    suspend fun setShowWeekdayAzkar(b: Boolean) = context.dataStore.edit { p ->
+        p[Keys.SHOW_WEEKDAY_AZKAR] = b
+        val hidden = HomeLayoutLogic.parseHidden(p[Keys.HOME_CARDS_HIDDEN] ?: "").toMutableSet()
+        if (b) hidden.remove(HomeCardId.AZKAR) else hidden.add(HomeCardId.AZKAR)
+        p[Keys.HOME_CARDS_HIDDEN] = HomeLayoutLogic.serializeHidden(hidden)
+    }
+
+    // ---------- روزه‌داری، نشانگرهای قمری و چیدمان صفحه اصلی ----------
+    suspend fun setFastingModeEnabled(b: Boolean) = context.dataStore.edit { p ->
+        p[Keys.FASTING_MODE_ENABLED] = b
+        val hidden = HomeLayoutLogic.parseHidden(p[Keys.HOME_CARDS_HIDDEN] ?: "").toMutableSet()
+        if (b) hidden.remove(HomeCardId.FASTING) else hidden.add(HomeCardId.FASTING)
+        p[Keys.HOME_CARDS_HIDDEN] = HomeLayoutLogic.serializeHidden(hidden)
+    }
+
+    suspend fun setShowLunarCellBadges(b: Boolean) =
+        context.dataStore.edit { it[Keys.SHOW_LUNAR_CELL_BADGES] = b }
+
+    suspend fun setHomeCardOrder(order: List<HomeCardId>) =
+        context.dataStore.edit { it[Keys.HOME_CARD_ORDER] = HomeLayoutLogic.serializeOrder(order) }
+
+    suspend fun setHomeCardVisible(id: HomeCardId, visible: Boolean) = context.dataStore.edit { p ->
+        val hidden = HomeLayoutLogic.parseHidden(p[Keys.HOME_CARDS_HIDDEN] ?: "").toMutableSet()
+        if (visible) hidden.remove(id) else hidden.add(id)
+        p[Keys.HOME_CARDS_HIDDEN] = HomeLayoutLogic.serializeHidden(hidden)
+        when (id) {
+            HomeCardId.FASTING -> p[Keys.FASTING_MODE_ENABLED] = visible
+            HomeCardId.AZKAR -> p[Keys.SHOW_WEEKDAY_AZKAR] = visible
+            HomeCardId.BIRTHDAY -> p[Keys.BIRTHDAY_VISIBLE] = visible
+            else -> Unit
+        }
+    }
+
+    suspend fun resetHomeLayout() = context.dataStore.edit { p ->
+        p[Keys.HOME_CARD_ORDER] = ""
+        p[Keys.HOME_CARDS_HIDDEN] = ""
+        p[Keys.FASTING_MODE_ENABLED] = true
+        p[Keys.SHOW_WEEKDAY_AZKAR] = true
+        p[Keys.BIRTHDAY_VISIBLE] = true
+    }
 
 
     companion object {

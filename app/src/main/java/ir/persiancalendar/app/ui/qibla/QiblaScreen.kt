@@ -10,24 +10,45 @@ import android.hardware.SensorManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.LocationCity
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,6 +65,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,6 +78,8 @@ import ir.persiancalendar.app.core.prayer.PrayerTimesCalculator
 import ir.persiancalendar.app.data.prefs.AppSettings
 import ir.persiancalendar.app.ui.components.SectionCard
 import ir.persiancalendar.app.ui.components.rememberGpsServiceEnabler
+import ir.persiancalendar.app.ui.theme.persianGoldColor
+import ir.persiancalendar.app.ui.theme.successEmeraldColor
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -64,7 +89,6 @@ private const val KAABA_LAT = 21.4225
 private const val KAABA_LNG = 39.8262
 private val NeedleRed = Color(0xFFD64545)
 
-/** نام جهت بر اساس زاویه از شمال جغرافیایی */
 private fun dirLabel(deg: Double): String = when (((deg + 22.5) % 360 / 45).toInt()) {
     0 -> "شمال"
     1 -> "شمال‌شرق"
@@ -77,20 +101,14 @@ private fun dirLabel(deg: Double): String = when (((deg + 22.5) % 360 / 45).toIn
 }
 
 /**
- * قبله‌نما — نسخه ۱.۴
- *
- *  - جهت قبله با فرمول دایره عظیمه به کعبه (مختصات مکه) محاسبه می‌شود.
- *  - «مکان‌یابی با GPS»: موقعیت کاربر از LocationManager گرفته می‌شود (با اجازه کاربر)
- *    و نزدیک‌ترین شهرستان برای نمایش هم پیدا می‌شود.
- *  - صفحه قطب‌نما با حسگر Rotation Vector گوشی می‌چرخد؛ سرِ قرمز (کعبه) زمانی
- *    که گوشی رو به قبله باشد مستقیماً به بالا اشاره می‌کند.
- *  - در نبود حسگر یا اجازه موقعیت، زاویه ایستا نسبت به شمال جغرافیایی نشان داده می‌شود.
+ * قبله‌نما با چرخش پیوستهٔ بدون پرش از ۰/۳۶۰، نشانگر بالای صفحه و کارت‌های اطلاعاتی
  */
 @Composable
 fun QiblaScreen(settings: AppSettings) {
     val context = LocalContext.current
 
     var heading by remember { mutableStateOf<Float?>(null) }
+    var continuousHeading by remember { mutableFloatStateOf(0f) }
     var sensorOk by remember { mutableStateOf(true) }
     var gps by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var gpsCity by remember { mutableStateOf("") }
@@ -111,9 +129,17 @@ fun QiblaScreen(settings: AppSettings) {
                 override fun onSensorChanged(event: SensorEvent) {
                     SensorManager.getRotationMatrixFromVector(rot, event.values)
                     SensorManager.getOrientation(rot, ori)
-                    var deg = Math.toDegrees(ori[0].toDouble())
-                    if (deg < 0) deg += 360.0
-                    heading = deg.toFloat()
+                    var deg = Math.toDegrees(ori[0].toDouble()).toFloat()
+                    if (deg < 0f) deg += 360f
+                    val prev = heading
+                    if (prev == null) {
+                        continuousHeading = deg
+                    } else {
+                        // کوتاه‌ترین مسیر زاویه‌ای برای جلوگیری از چرخش ناگهانی در ۰/۳۶۰
+                        val delta = (((deg - prev + 540f) % 360f) - 180f)
+                        continuousHeading += delta
+                    }
+                    heading = deg
                 }
 
                 override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -123,35 +149,35 @@ fun QiblaScreen(settings: AppSettings) {
         }
     }
 
+    val animatedHeading by animateFloatAsState(
+        targetValue = if (heading != null) -continuousHeading else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "qiblaDialAngle"
+    )
+
     val city = Cities.list[settings.cityIndex.coerceIn(0, Cities.list.lastIndex)]
     val lat = gps?.first ?: city.lat
     val lng = gps?.second ?: city.lng
     val bearing = PrayerTimesCalculator.qiblaDirection(lat, lng)
     val distance = Cities.distanceKm(lat, lng, KAABA_LAT, KAABA_LNG)
 
-    // نشانگر «رو به قبله» — وقتی اختلاف جهت گوشی و قبله کمتر از ۵ درجه باشد (نسخه ۱.۱۱.۴)
     val aligned = heading?.let { hd ->
         abs(((bearing - hd + 540.0) % 360.0) - 180.0) <= 5.0
     } ?: false
 
     fun doFetchGps() {
-        // نسخه ۱.۱۱.۴ — رفع باگ «GPS پیدا نمی‌کند»:
-        // همه providerها (GPS+شبکه) با هم، آخرین موقعیت شناخته‌شده، پیام خطای روشن و تایم‌اوت
         Toast.makeText(context, "در حال یافتن موقعیت…", Toast.LENGTH_SHORT).show()
         LocationHelper.fetchOnce(
             context,
             onResult = { la, lo ->
                 gps = la to lo
                 gpsCity = Cities.nearest(la, lo).second.name
-                Toast.makeText(context, "موقعیت یافت شد: " + gpsCity, Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "موقعیت یافت شد: $gpsCity", Toast.LENGTH_SHORT).show()
             },
             onError = { msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
         )
     }
 
-    // روشن‌کردن خودکار سرویس موقعیت (GPS) — نسخه ۱.۱۱۷ (درخواست کاربر):
-    // اگر سرویس موقعیت خاموش باشد دیالوگ سیستمی یک‌لمسی فعال‌سازی باز می‌شود
-    // و بعد از تأیید، یافتن موقعیت خودکار ادامه می‌یابد — بدون رفتن به تنظیمات.
     val enableLocationService = rememberGpsServiceEnabler(
         onServiceReady = { doFetchGps() },
         onFailed = { msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
@@ -185,66 +211,115 @@ fun QiblaScreen(settings: AppSettings) {
         )
     }
 
+    val emerald = successEmeraldColor()
+    val gold = persianGoldColor()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(14.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        Text("قبله‌نما", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(8.dp))
-
         SectionCard {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 18.dp, horizontal = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 val primary = MaterialTheme.colorScheme.primary
                 val onPrimary = MaterialTheme.colorScheme.onPrimary
-                Canvas(modifier = Modifier.size(236.dp)) {
+                val outlineColor = MaterialTheme.colorScheme.outline
+                val surfaceFill = MaterialTheme.colorScheme.surfaceContainer
+
+                Canvas(modifier = Modifier.size(252.dp)) {
                     drawCompass(
-                        heading = heading,
+                        dialRotation = animatedHeading,
                         bearing = bearing.toFloat(),
                         primary = primary,
                         onPrimary = onPrimary,
+                        outlineColor = outlineColor,
+                        dialBg = surfaceFill,
+                        emerald = emerald,
+                        gold = gold,
                         aligned = aligned
                     )
                 }
-                Spacer(Modifier.height(6.dp))
+
+                Spacer(Modifier.height(10.dp))
+
                 Text(
                     text = PersianText.toPersianDigits(bearing.roundToInt().toString()) + "°",
                     style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.primary
+                    fontWeight = FontWeight.Bold,
+                    color = if (aligned) emerald else MaterialTheme.colorScheme.primary
                 )
-                if (aligned) {
-                    // نشانگر سبز هم‌راستایی (نسخه ۱.۱۱.۴)
-                    Text(
-                        "رو به قبله ✓",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFF1EA84D)
-                    )
-                    Spacer(Modifier.height(2.dp))
+
+                AnimatedVisibility(
+                    visible = aligned,
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = emerald.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, emerald.copy(alpha = 0.45f)),
+                        modifier = Modifier.padding(top = 6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = emerald,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "رو به قبله",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = emerald
+                            )
+                        }
+                    }
                 }
-                Spacer(Modifier.height(2.dp))
+
+                Spacer(Modifier.height(8.dp))
                 Text(
                     text = if (heading != null)
-                        "گوشی را صاف نگه دارید و بچرخانید تا کعبه روی نشانگر سبز بیفتد — جهت قبله: " + dirLabel(bearing)
+                        "گوشی را صاف نگه دارید و بچرخانید تا کعبه به نشانگر بالای صفحه برسد"
                     else
-                        "از " + (gps?.let { gpsCity } ?: city.name) +
-                            " حدوداً به سمت " + dirLabel(bearing) +
-                            " — زاویه از شمال جغرافیایی (ساعتگرد)",
+                        "از ${gps?.let { gpsCity } ?: city.name} به سمت ${dirLabel(bearing)} از شمال جغرافیایی",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                    textAlign = TextAlign.Center
                 )
             }
         }
 
         Spacer(Modifier.height(10.dp))
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { locate() }, modifier = Modifier.weight(1f)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilledTonalButton(
+                onClick = { locate() },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("qibla_gps_button")
+            ) {
+                Icon(
+                    Icons.Filled.MyLocation,
+                    contentDescription = null,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(Modifier.width(6.dp))
                 Text("مکان‌یابی با GPS")
             }
             OutlinedButton(
@@ -253,153 +328,235 @@ fun QiblaScreen(settings: AppSettings) {
                     gpsCity = ""
                     Toast.makeText(
                         context,
-                        "محاسبه بر اساس شهر اوقات شرعی: " + city.name,
+                        "محاسبه بر اساس شهر اوقات شرعی: ${city.name}",
                         Toast.LENGTH_SHORT
                     ).show()
                 },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("qibla_city_reset_button")
+            ) {
+                Icon(
+                    Icons.Filled.LocationCity,
+                    contentDescription = null,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("شهر اوقات شرعی")
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // شبکهٔ ۲×۲ اطلاعات قبله
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            QiblaMetricTile(
+                title = "جهت قبله",
+                value = "${dirLabel(bearing)} (${PersianText.toPersianDigits(bearing.roundToInt().toString())}°)",
                 modifier = Modifier.weight(1f)
-            ) { Text("شهر اوقات شرعی") }
+            )
+            QiblaMetricTile(
+                title = "فاصله تا کعبه",
+                value = PersianText.toPersianDigits(
+                    String.format("%,d", distance.roundToInt()).replace(',', '٬')
+                ) + " کیلومتر",
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            QiblaMetricTile(
+                title = "موقعیت مبنا",
+                value = (if (gps != null) "GPS — " else "") + (gps?.let { gpsCity } ?: city.name),
+                modifier = Modifier.weight(1f)
+            )
+            QiblaMetricTile(
+                title = "حسگر قطب‌نما",
+                value = if (sensorOk && heading != null) "فعال و دقیق"
+                else if (!sensorOk) "ناموجود در دستگاه" else "در انتظار داده",
+                modifier = Modifier.weight(1f)
+            )
         }
 
         Spacer(Modifier.height(10.dp))
 
         SectionCard {
-            Column(Modifier.padding(14.dp)) {
-                Text(
-                    "زاویه از شمال جغرافیایی: " + dirLabel(bearing) + " — " +
-                        PersianText.toPersianDigits(bearing.roundToInt().toString()) + " درجه ساعتگرد",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text(
-                    "فاصله تا کعبه: حدود " + PersianText.toPersianDigits(
-                        String.format("%,d", distance.roundToInt()).replace(',', '٬')
-                    ) + " کیلومتر",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text(
-                    "موقعیت مبنا: " + (if (gps != null) "GPS — " else "") +
-                        (gps?.let { gpsCity } ?: city.name),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text(
-                    "حسگر قطب‌نما: " + if (sensorOk && heading != null) "فعال ✓"
-                    else if (!sensorOk) "روی این دستگاه موجود نیست" else "در انتظار داده",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "نکته: برای دقت بیشتر گوشی را صاف نگه دارید و چند بار به شکل ۸ بچرخانید تا حسگر کالیبره شود. " +
-                        "در نسخه‌های جدیدتر اندروید اجازه موقعیت فقط هنگام استفاده پرسیده می‌شود.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                "نکته: برای دقت بیشتر، گوشی را به‌صورت افقی نگه دارید و از میدان‌های مغناطیسی (آهن‌ربا یا قاب فلزی) دور کنید. در صورت نیاز گوشی را به شکل ۸ حرکت دهید تا حسگر کالیبره شود.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(14.dp)
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun QiblaMetricTile(
+    title: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }
 
-/** رسم صفحه قطب‌نما: حلقه + تیک‌ها + برچسب‌های جهات + سوزن قبله با گرافیک کعبه (نسخه ۱.۱۱.۴) */
 private fun DrawScope.drawCompass(
-    heading: Float?,
+    dialRotation: Float,
     bearing: Float,
     primary: Color,
     onPrimary: Color,
+    outlineColor: Color,
+    dialBg: Color,
+    emerald: Color,
+    gold: Color,
     aligned: Boolean
 ) {
     val cx = size.width / 2f
     val cy = size.height / 2f
-    val r = size.width / 2f - 8f
-    val outline = Color(0xFF9AA79D)
+    val r = size.width / 2f - 14.dp.toPx()
 
-    drawCircle(color = outline, radius = r, style = Stroke(width = 3f))
-    drawCircle(color = outline.copy(alpha = 0.4f), radius = r * 0.82f, style = Stroke(width = 1.5f))
-
-    for (i in 0 until 24) {
-        val a = Math.toRadians((i * 15).toDouble())
-        val len = if (i % 6 == 0) 14f else 7f
-        drawLine(
-            color = outline,
-            start = Offset((cx + (r - 2f) * sin(a)).toFloat(), (cy - (r - 2f) * cos(a)).toFloat()),
-            end = Offset((cx + (r - 2f - len) * sin(a)).toFloat(), (cy - (r - 2f - len) * cos(a)).toFloat()),
-            strokeWidth = if (i % 6 == 0) 4f else 2f
+    // هالهٔ ملایم هم‌راستایی
+    if (aligned) {
+        drawCircle(
+            color = emerald.copy(alpha = 0.14f),
+            radius = r + 10.dp.toPx(),
+            style = Fill
         )
     }
 
-    // صفحه با جهت گوشی می‌چرخد — سرِ قرمز زمانی به بالا اشاره می‌کند که گوشی رو به قبله باشد
-    rotate(degrees = -(heading ?: 0f), pivot = Offset(cx, cy)) {
+    // نشانگر ثابت در ۱۲ ساعت برای هم‌ترازی با کعبه
+    val pointer = Path().apply {
+        moveTo(cx, cy - r - 2.dp.toPx())
+        lineTo(cx - 7.dp.toPx(), cy - r - 12.dp.toPx())
+        lineTo(cx + 7.dp.toPx(), cy - r - 12.dp.toPx())
+        close()
+    }
+    drawPath(pointer, color = if (aligned) emerald else gold, style = Fill)
+
+    drawCircle(color = dialBg, radius = r, style = Fill)
+    drawCircle(
+        color = if (aligned) emerald else outlineColor.copy(alpha = 0.65f),
+        radius = r,
+        style = Stroke(width = if (aligned) 2.5.dp.toPx() else 1.8.dp.toPx())
+    )
+    drawCircle(
+        color = outlineColor.copy(alpha = 0.28f),
+        radius = r * 0.78f,
+        style = Stroke(width = 1.dp.toPx())
+    )
+
+    // ۷۲ تیک ۵ درجه‌ای
+    for (i in 0 until 72) {
+        val deg = i * 5
+        val a = Math.toRadians(deg.toDouble())
+        val isMajor = deg % 90 == 0
+        val isMed = deg % 15 == 0
+        val len = when {
+            isMajor -> 12.dp.toPx()
+            isMed -> 7.dp.toPx()
+            else -> 3.5.dp.toPx()
+        }
+        drawLine(
+            color = if (isMajor) primary.copy(alpha = 0.8f) else outlineColor.copy(alpha = 0.55f),
+            start = Offset((cx + (r - 2f) * sin(a)).toFloat(), (cy - (r - 2f) * cos(a)).toFloat()),
+            end = Offset((cx + (r - 2f - len) * sin(a)).toFloat(), (cy - (r - 2f - len) * cos(a)).toFloat()),
+            strokeWidth = if (isMajor) 2.2.dp.toPx() else if (isMed) 1.5.dp.toPx() else 0.9.dp.toPx()
+        )
+    }
+
+    rotate(degrees = dialRotation, pivot = Offset(cx, cy)) {
         val nc = drawContext.canvas.nativeCanvas
         val redPaint = android.graphics.Paint().apply {
             textAlign = android.graphics.Paint.Align.CENTER
             isAntiAlias = true
-            textSize = 14.sp.toPx()
+            isFakeBoldText = true
+            textSize = 13.sp.toPx()
             color = android.graphics.Color.parseColor("#D64545")
         }
         val grayPaint = android.graphics.Paint().apply {
             textAlign = android.graphics.Paint.Align.CENTER
             isAntiAlias = true
-            textSize = 12.sp.toPx()
-            color = android.graphics.Color.parseColor("#77837A")
+            textSize = 11.5.sp.toPx()
+            color = android.graphics.Color.parseColor("#758278")
         }
 
-        nc.drawText("شمال", cx, cy - r + 34f, redPaint)
-        nc.drawText("شرق", cx + r - 34f, cy + 5f, grayPaint)
-        nc.drawText("جنوب", cx, cy + r - 24f, grayPaint)
-        nc.drawText("غرب", cx - r + 34f, cy + 5f, grayPaint)
+        nc.drawText("شمال", cx, cy - r + 26.dp.toPx(), redPaint)
+        nc.drawText("شرق", cx + r - 24.dp.toPx(), cy + 4.dp.toPx(), grayPaint)
+        nc.drawText("جنوب", cx, cy + r - 18.dp.toPx(), grayPaint)
+        nc.drawText("غرب", cx - r + 24.dp.toPx(), cy + 4.dp.toPx(), grayPaint)
 
         rotate(degrees = bearing, pivot = Offset(cx, cy)) {
-            val tipY = cy - r * 0.66f
-            // سوزن — هم‌راستا با قبله سبز می‌شود (نسخه ۱.۱۱.۴)
+            val tipY = cy - r * 0.63f
             val needle = Path().apply {
                 moveTo(cx, tipY)
-                lineTo(cx - 9.dp.toPx(), cy)
-                lineTo(cx + 9.dp.toPx(), cy)
+                lineTo(cx - 8.dp.toPx(), cy)
+                lineTo(cx + 8.dp.toPx(), cy)
                 close()
             }
-            drawPath(needle, if (aligned) Color(0xFF1EA84D) else NeedleRed, style = Fill)
-            // گرافیک کعبه روی نوک سوزن — مکّه (نسخه ۱.۱۱.۴: کعبه بزرگ‌تر و خواناتر)
+            drawPath(needle, if (aligned) emerald else NeedleRed, style = Fill)
             drawKaaba(cx = cx, tipY = tipY, w = 24.dp.toPx())
         }
     }
 
-    // مرکز صفحه
-    drawCircle(color = primary, radius = 9.dp.toPx(), style = Fill)
-    drawCircle(color = onPrimary, radius = 3.5.dp.toPx(), style = Fill)
+    drawCircle(color = if (aligned) emerald else primary, radius = 8.5.dp.toPx(), style = Fill)
+    drawCircle(color = onPrimary, radius = 3.dp.toPx(), style = Fill)
 }
 
-/**
- * گرافیک کعبه — بدنه مشکی، حزام و در طلایی (نسخه ۱.۱۱.۴)
- * روی نوک سوزن قبله رسم می‌شود و با صفحه قطب‌نما می‌چرخد؛
- * وقتی کعبه به بالای صفحه و نشانگر سبز برسد، گوشی رو به قبله است.
- */
 private fun DrawScope.drawKaaba(cx: Float, tipY: Float, w: Float) {
     val h = w * 0.78f
     val left = cx - w / 2f
     val top = tipY - h
-    // بدنه
     drawRoundRect(
         color = Color(0xFF1B1410),
         topLeft = Offset(left, top),
         size = Size(w, h),
-        cornerRadius = CornerRadius(2.5f, 2.5f)
+        cornerRadius = CornerRadius(3f, 3f)
     )
-    // حزام طلایی
     drawRect(
         color = Color(0xFFC9A227),
         topLeft = Offset(left, top + h * 0.38f),
         size = Size(w, h * 0.2f)
     )
-    // در طلایی
     drawRect(
         color = Color(0xFFC9A227),
         topLeft = Offset(cx - w * 0.14f, tipY - h * 0.3f),
         size = Size(w * 0.28f, h * 0.3f)
     )
-    // قاب دور برای دیده‌شدن روی پس‌زمینه روشن
     drawRoundRect(
-        color = Color(0xFF8A7A55),
+        color = Color(0xFFC9A227),
         topLeft = Offset(left, top),
         size = Size(w, h),
-        cornerRadius = CornerRadius(2.5f, 2.5f),
+        cornerRadius = CornerRadius(3f, 3f),
         style = Stroke(width = 1.6f)
     )
 }

@@ -30,6 +30,8 @@ object BackupManager {
             o.put("reminderMinutesBefore", e.reminderMinutesBefore)
             o.put("repeatType", e.repeatType)
             o.put("colorIndex", e.colorIndex)
+            o.put("category", e.category)
+            o.put("isPinned", e.isPinned)
             arr.put(o)
         }
         root.put("events", arr)
@@ -57,7 +59,9 @@ object BackupManager {
                     minute = o.optInt("minute", 0),
                     reminderMinutesBefore = o.optInt("reminderMinutesBefore", -1),
                     repeatType = o.optInt("repeatType", 0),
-                    colorIndex = o.optInt("colorIndex", 0)
+                    colorIndex = o.optInt("colorIndex", 0),
+                    category = o.optInt("category", 0),
+                    isPinned = o.optBoolean("isPinned", false)
                 )
             )
         }

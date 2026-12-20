@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -26,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -39,6 +42,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ir.persiancalendar.app.data.support.SupportBox
 import ir.persiancalendar.app.data.support.SupportMessage
+import ir.persiancalendar.app.di.AppContainer
+import ir.persiancalendar.app.ui.components.RemoveAdsSupportCard
 import ir.persiancalendar.app.ui.components.SectionCard
 import ir.persiancalendar.app.ui.components.SimpleDropdown
 
@@ -74,16 +79,27 @@ fun SupportScreen(onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .statusBarsPadding() // نسخه ۱.۱۱.۲: سرصفحه زیر نوار وضعیت سیستم نمی‌رود
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
             .padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
             }
-            Text("پشتیبانی و تماس با مدیر", style = MaterialTheme.typography.titleLarge)
+            Text("پشتیبانی و حمایت از برنامه", style = MaterialTheme.typography.titleLarge)
         }
         Spacer(Modifier.height(6.dp))
+
+        val accountRepo = remember { AppContainer.accountRepo(context) }
+        val isPremium by accountRepo.isPremium.collectAsState(initial = false)
+        val premiumSource by accountRepo.devicePremiumSource.collectAsState(initial = "")
+        RemoveAdsSupportCard(
+            isPremium = isPremium,
+            premiumSource = premiumSource
+        )
+        Spacer(Modifier.height(10.dp))
 
         // ---------- فرم پیام ----------
         SectionCard {

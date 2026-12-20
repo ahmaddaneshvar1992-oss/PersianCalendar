@@ -4,6 +4,7 @@ import android.content.Context
 import ir.persiancalendar.app.core.calendar.CalendarConverter
 import ir.persiancalendar.app.core.calendar.HijriDate
 import ir.persiancalendar.app.core.calendar.JalaliDate
+import ir.persiancalendar.app.core.calendar.PersianText
 import org.json.JSONObject
 import java.time.LocalDate
 
@@ -211,6 +212,34 @@ class HolidayRepository(context: Context) {
         result.addAll(qamarOccasions(jalali))
 
         return result
+    }
+
+    /** آیا این روز در بازه قمر در عقرب قرار دارد؟ */
+    fun isQamarDarAqrab(jalali: JalaliDate): Boolean {
+        if (qamarPeriods.isEmpty()) return false
+        val v = jalali.month * 100 + jalali.day
+        return qamarPeriods.any { p ->
+            p.jy == jalali.year && v in (p.enterM * 100 + p.enterD)..(p.exitM * 100 + p.exitD)
+        }
+    }
+
+    /** توضیح دقیق وضعیت قمر در عقرب این روز (در صورت وجود) */
+    fun qamarDetails(jalali: JalaliDate): String? =
+        qamarOccasions(jalali).firstOrNull()?.title
+
+    /** آیا این روز جزو ایام‌البیض (روزهای ۱۳، ۱۴ و ۱۵ ماه قمری) است؟ */
+    fun isAyyamAlBidh(gregorian: LocalDate): Boolean {
+        val h = CalendarConverter.gregorianToHijri(gregorian.year, gregorian.monthValue, gregorian.dayOfMonth)
+        return h.month in 1..12 && h.day in 13..15
+    }
+
+    /** عنوان توصیفی ایام‌البیض برای روز انتخابی */
+    fun ayyamAlBidhDetails(gregorian: LocalDate, persianDigits: Boolean = true): String? {
+        val h = CalendarConverter.gregorianToHijri(gregorian.year, gregorian.monthValue, gregorian.dayOfMonth)
+        if (h.month !in 1..12 || h.day !in 13..15) return null
+        val monthName = PersianText.hijriMonths.getOrElse(h.month - 1) { "" }
+        val dayStr = if (persianDigits) PersianText.toPersianDigits(h.day.toString()) else h.day.toString()
+        return "ایام‌البیض ($dayStr $monthName) — ایام پرفضیلت روزه‌داری"
     }
 
     /** آیا این روز تعطیل رسمی است؟ (جمعه همیشه تعطیل است) */

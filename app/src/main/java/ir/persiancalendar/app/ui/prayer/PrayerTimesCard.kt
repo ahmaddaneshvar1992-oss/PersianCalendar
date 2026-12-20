@@ -1,5 +1,13 @@
 package ir.persiancalendar.app.ui.prayer
 
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,13 +24,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.Brightness3
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.StarOutline
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -30,6 +43,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,11 +54,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.persiancalendar.app.core.calendar.CalendarConverter
@@ -55,28 +73,22 @@ import ir.persiancalendar.app.core.prayer.Cities
 import ir.persiancalendar.app.core.prayer.PrayerTimesCalculator
 import ir.persiancalendar.app.data.prefs.AppSettings
 import ir.persiancalendar.app.di.AppContainer
+import ir.persiancalendar.app.notifications.AdhanSounds
+import ir.persiancalendar.app.notifications.AzanPlaybackService
 import ir.persiancalendar.app.ui.calendar.formatHour
 import ir.persiancalendar.app.ui.components.CityPickerDialog
+import ir.persiancalendar.app.ui.components.MosqueSilhouetteCanvas
 import ir.persiancalendar.app.ui.components.SectionCard
 import ir.persiancalendar.app.ui.theme.holidayColor
+import ir.persiancalendar.app.ui.theme.persianGoldColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 
 /**
- * کارت اوقات شرعی (نوار افقی ۸ وقت) — نسخه ۱.۱۰:
- * مو‌به‌مو مطابق عکس ارسالی کاربر و به درخواست او در «پایین صفحه اصلی تقویم، پیش از مناسبت‌های ماه»
- * قرار می‌گیرد (پیش‌تر نسخه ۱.۹ فقط در صفحه اوقات شرعی بود). این کامپوزابل کاملاً مستقل است:
- * سرصفحه (آیکون طلوع + «اوقات شرعی + نام شهر» + فلش رفتن به صفحه اوقات شرعی + «بخش اذان» + پخش اذان + منوی سه‌نقطه)،
- * فلش باز/بسته کردن روزهای ماه، نوار افقی ۸ وقت با جداکننده عمودی و هایلایت نزدیک‌ترین وقت،
- * خط پایین (شهر + نزدیک‌ترین وقت + شمارش معکوس زنده هر ۳۰ ثانیه) و پنل «روزهای ماه».
- *
- * نسخه ۱.۱۱.۱۰ (درخواست کاربر):
- * ۱) نام شهرستان منتخب کنار عنوان «اوقات شرعی» نوشته می‌شود («اوقات شرعی تهران»).
- * ۲) جدول ماهانه قدیمی (۳۱ ردیف اسکرول افقی) با «روزهای ماه مثل تقویم» جایگزین شد:
- *    همان شبکه صفحه اصلی (سربرگ ش ی د س چ پ ج، امروز پرشده سبز، جمعه‌ها و تعطیل‌ها رنگ تعطیل)
- *    با این تفاوت که لمس هر روز، نوار ۸ وقتِ همان روز را پایین شبکه نشان می‌دهد.
+ * کارت اوقات شرعی مطابق تصویر مرجع ۲: نوار افقی با آیکون‌های طلایی،
+ * شمارش معکوس زنده و تقویم اوقات روزهای ماه
  */
 @Composable
 fun PrayerTimesCard(
@@ -92,20 +104,39 @@ fun PrayerTimesCard(
     var monthTableVisible by remember { mutableStateOf(false) }
     var cardMenuOpen by remember { mutableStateOf(false) }
 
+    var nowTick by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            nowTick = LocalDateTime.now()
+        }
+    }
+
+    var azanPlayingLive by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            azanPlayingLive = AzanPlaybackService.isPlaying || AdhanSounds.isPlaying
+            delay(500)
+        }
+    }
+
     val city = Cities.list[settings.cityIndex.coerceIn(0, Cities.list.size - 1)]
-    val today = remember { LocalDate.now() }
+    val today = nowTick.toLocalDate()
     val todayJ = CalendarConverter.gregorianToJalali(today.year, today.monthValue, today.dayOfMonth)
-    // نسخه ۱.۱۱.۱۶ (درخواست کاربر): روز لمس‌شدهٔ تقویم صفحه اصلی —
-    // تاریخ، روزها و اوقات شرعی با همان روز به‌روز می‌شوند؛ null یعنی امروز
     val target = selectedDate ?: today
     val targetJ = CalendarConverter.gregorianToJalali(target.year, target.monthValue, target.dayOfMonth)
     val isTodayView = target == today
     val holidayRepo = remember { AppContainer.holidayRepo(context) }
-    // روز انتخابی در پنل «روزهای ماه» — پیش‌فرض امروز (نسخه ۱.۱۱.۱۰)
-    var selectedDay by remember { mutableStateOf(todayJ.day) }
-    val times = PrayerTimesCalculator.compute(
-        target, city.lat, city.lng, Cities.IRAN_TZ_HOURS, settings.prayerMethod
-    )
+
+    var selectedDay by remember(targetJ.year, targetJ.month, targetJ.day) {
+        mutableStateOf(targetJ.day)
+    }
+
+    val times = remember(target, city.lat, city.lng, settings.prayerMethod) {
+        PrayerTimesCalculator.compute(
+            target, city.lat, city.lng, Cities.IRAN_TZ_HOURS, settings.prayerMethod
+        )
+    }
 
     val timeLabels = listOf(
         "اذان صبح", "طلوع آفتاب", "اذان ظهر", "اذان عصر",
@@ -115,343 +146,380 @@ fun PrayerTimesCard(
         times.fajr, times.sunrise, times.dhuhr, times.asr,
         times.sunset, times.maghrib, times.isha, times.midnight
     )
-    // برچسب‌های کوتاه نوار افقی — دقیقاً مطابق عکس ارسالی
     val shortLabels = listOf("صبح", "طلوع", "ظهر", "عصر", "غروب", "مغرب", "عشا", "نیمه‌شب")
 
-    // شمارش معکوس زنده — به‌روزرسانی هر ۳۰ ثانیه (مانند نسخه ۱.۸)
-    var nowTick by remember { mutableStateOf(LocalDateTime.now()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000)
-            nowTick = LocalDateTime.now()
-        }
-    }
-    // نسخه ۱.۱۱.۱۵: وضعیت زندهٔ پخش اذان برای آیکن toggle (هر نیم ثانیه)
-    var azanPlayingLive by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            azanPlayingLive = ir.persiancalendar.app.notifications.AzanPlaybackService.isPlaying ||
-                ir.persiancalendar.app.notifications.AdhanSounds.isPlaying
-            delay(500)
-        }
-    }
-    val nowH = nowTick.let { it.hour + it.minute / 60.0 }
+    // ۵ وقت اصلی برای نوار شیشه‌ای مطابق تصویر مرجع ۲ + امکان مشاهده ۸ وقت کامل
+    val mainIndices = listOf(0, 2, 3, 5, 6)
+    val mainLabels = listOf("فجر", "ظهر", "عصر", "مغرب", "عشا")
+    val mainIcons: List<ImageVector> = listOf(
+        Icons.Filled.WbSunny,
+        Icons.Filled.WbTwilight,
+        Icons.Filled.StarOutline,
+        Icons.Filled.Air,
+        Icons.Filled.Brightness3
+    )
+
+    val nowH = nowTick.hour + nowTick.minute / 60.0
     val nextIndex = timeValues.indexOfFirst { it > nowH }
 
     val nextLabel = if (nextIndex >= 0) timeLabels[nextIndex] else "اذان صبح (فردا)"
     val nextDiffMin = if (nextIndex >= 0) {
-        ((timeValues[nextIndex] - nowH) * 60).toInt()
+        ((timeValues[nextIndex] - nowH) * 60).toInt().coerceAtLeast(0)
     } else {
-        (((24.0 - nowH) + times.fajr) * 60).toInt()
+        (((24.0 - nowH) + times.fajr) * 60).toInt().coerceAtLeast(0)
     }
-    val nextDiffText = if (nextDiffMin >= 60)
-        "${nextDiffMin / 60} ساعت و ${nextDiffMin % 60} دقیقه"
-    else "$nextDiffMin دقیقه"
+    val nextDiffText = remember(nextDiffMin, persianDigits) {
+        val raw = if (nextDiffMin >= 60) {
+            "${nextDiffMin / 60} ساعت و ${nextDiffMin % 60} دقیقه"
+        } else {
+            "$nextDiffMin دقیقه"
+        }
+        if (persianDigits) PersianText.toPersianDigits(raw) else raw
+    }
+
+    val gold = persianGoldColor()
+    val dayShortTxt = if (persianDigits) PersianText.toPersianDigits(targetJ.day.toString()) else targetJ.day.toString()
+    val monthNameTxt = PersianText.jalaliMonths.getOrElse(targetJ.month - 1) { "" }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        SectionCard {
-            Column(Modifier.fillMaxWidth()) {
-                // سرصفحه کارت: آیکون طلوع + عنوان + فلش صفحه اوقات شرعی | «بخش اذان» + بلندگو + منوی سه‌نقطه
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        // سرصفحهٔ بیرون کارت مطابق تصویر مرجع ۲: «اوقات شرعی (۲۳ خرداد)» + «مبدا: تهران»
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MosqueSilhouetteCanvas(
+                modifier = Modifier.size(width = 24.dp, height = 20.dp),
+                goldColor = gold
+            )
+            Spacer(Modifier.width(8.dp))
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpenPrayer)
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "اوقات شرعی ($dayShortTxt $monthNameTxt)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = gold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(Modifier.width(3.dp))
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "صفحه اوقات شرعی",
+                    tint = gold.copy(alpha = 0.8f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = "مبدا: ${city.name}",
+                style = MaterialTheme.typography.labelMedium,
+                color = gold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { cityPickerVisible = true }
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
+            IconButton(
+                onClick = {
+                    val anyPlaying = AzanPlaybackService.isPlaying || AdhanSounds.isPlaying
+                    if (anyPlaying) {
+                        AzanPlaybackService.stop(context)
+                        AdhanSounds.release()
+                        Toast.makeText(context, "پخش اذان متوقف شد", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val ok = AdhanSounds.play(context, settings.adhanSound)
+                        if (ok) {
+                            Toast.makeText(context, "پخش اذان — ${city.name}", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(
+                                context,
+                                "برای پخش، از تنظیمات اوقات شرعی یکی از اذان‌ها را انتخاب کنید",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("prayer_card_azan_toggle")
+            ) {
+                Icon(
+                    if (azanPlayingLive) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                    contentDescription = if (azanPlayingLive) "توقف پخش اذان" else "پخش اذان",
+                    tint = if (azanPlayingLive) gold else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Box {
+                IconButton(
+                    onClick = { cardMenuOpen = true },
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
-                        Icons.Filled.WbTwilight,
-                        contentDescription = null,
-                        tint = Color(0xFFE0A010),
-                        modifier = Modifier.size(26.dp)
+                        Icons.Filled.MoreVert,
+                        contentDescription = "گزینه‌های اوقات شرعی",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
                     )
-                    Spacer(Modifier.width(6.dp))
-                    // نسخه ۱.۱۱.۱۰: نام شهرستان منتخب جلوی عنوان (درخواست کاربر)
-                    Text(
-                        "اوقات شرعی ${city.name}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                }
+                DropdownMenu(expanded = cardMenuOpen, onDismissRequest = { cardMenuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("تغییر شهرستان") },
+                        onClick = { cardMenuOpen = false; cityPickerVisible = true }
                     )
-                    IconButton(onClick = onOpenPrayer, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = "رفتن به صفحه اوقات شرعی",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        "بخش اذان",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    DropdownMenuItem(
+                        text = { Text(if (monthTableVisible) "بستن روزهای ماه" else "روزهای ماه") },
+                        onClick = { cardMenuOpen = false; monthTableVisible = !monthTableVisible }
                     )
-                    IconButton(
+                    DropdownMenuItem(
+                        text = { Text("اشتراک‌گذاری اوقات") },
                         onClick = {
-                            // نسخه ۱.۱۱.۱۵ (درخواست کاربر): «وقتی روش می‌زنم اذان پخش
-                            // می‌شود و می‌خوام دوباره روش کلیک کنم متوقف بشه» — toggle
-                            val anyPlaying = ir.persiancalendar.app.notifications.AzanPlaybackService.isPlaying ||
-                                ir.persiancalendar.app.notifications.AdhanSounds.isPlaying
-                            if (anyPlaying) {
-                                // توقف هر دو مسیر پخش: پیش‌نمایش و سرویس اعلان
-                                ir.persiancalendar.app.notifications.AzanPlaybackService.stop(context)
-                                ir.persiancalendar.app.notifications.AdhanSounds.release()
-                                android.widget.Toast.makeText(
-                                    context, "پخش اذان متوقف شد", android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                val ok = ir.persiancalendar.app.notifications.AdhanSounds.play(
-                                    context, settings.adhanSound
-                                )
-                                if (ok) {
-                                    android.widget.Toast.makeText(
-                                        context, "پخش اذان — ${city.name}", android.widget.Toast.LENGTH_SHORT
-                                    ).show()
-                                } else {
-                                    android.widget.Toast.makeText(
-                                        context, "برای پخش، از تنظیمات اوقات شرعی یکی از اذان‌ها را انتخاب کنید",
-                                        android.widget.Toast.LENGTH_SHORT
-                                    ).show()
+                            cardMenuOpen = false
+                            val txt = buildString {
+                                append("اوقات شرعی ${city.name} — ")
+                                shortLabels.forEachIndexed { i, s ->
+                                    append(s); append(' '); append(formatHour(timeValues[i], persianDigits)); append("  ")
                                 }
                             }
-                        },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            if (azanPlayingLive) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                            contentDescription = if (azanPlayingLive) "توقف پخش اذان" else "پخش اذان",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    Box {
-                        IconButton(onClick = { cardMenuOpen = true }, modifier = Modifier.size(30.dp)) {
-                            Icon(
-                                Icons.Filled.MoreVert,
-                                contentDescription = "گزینه‌های اوقات شرعی",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp)
-                            )
+                            val send = Intent(Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, txt)
+                            runCatching {
+                                context.startActivity(
+                                    Intent.createChooser(send, "اشتراک‌گذاری اوقات شرعی")
+                                )
+                            }
                         }
-                        DropdownMenu(expanded = cardMenuOpen, onDismissRequest = { cardMenuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text("تغییر شهرستان") },
-                                onClick = { cardMenuOpen = false; cityPickerVisible = true }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(if (monthTableVisible) "بستن روزهای ماه" else "روزهای ماه") },
-                                onClick = { cardMenuOpen = false; monthTableVisible = !monthTableVisible }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("اشتراک‌گذاری اوقات") },
-                                onClick = {
-                                    cardMenuOpen = false
-                                    val txt = buildString {
-                                        append("اوقات شرعی ${city.name} — ")
-                                        shortLabels.forEachIndexed { i, s ->
-                                            append(s); append(' '); append(formatHour(timeValues[i], persianDigits)); append("  ")
-                                        }
-                                    }
-                                    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
-                                        .setType("text/plain")
-                                        .putExtra(android.content.Intent.EXTRA_TEXT, txt)
-                                    context.startActivity(
-                                        android.content.Intent.createChooser(send, "اشتراک‌گذاری اوقات شرعی")
-                                    )
-                                }
-                            )
-                        }
-                    }
+                    )
                 }
-                HorizontalDivider()
-                // فلش رو به پایین — باز/بسته کردن روزهای ماه (نسخه ۱.۱۱.۱۰)
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    IconButton(
-                        onClick = { monthTableVisible = !monthTableVisible },
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowDown,
-                            contentDescription = "روزهای ماه و اوقات شرعی",
-                            tint = if (monthTableVisible) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.graphicsLayer { rotationZ = if (monthTableVisible) 180f else 0f }
-                        )
-                    }
-                }
-                HorizontalDivider()
-                // نوار افقی ۸ وقت با جداکننده عمودی — دقیقاً مطابق عکس
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+
+        SectionCard {
+            Column(Modifier.fillMaxWidth()) {
+                // نوار ۵ وقت اصلی با آیکون‌های طلایی مطابق تصویر مرجع ۲
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Min)
-                        .padding(vertical = 12.dp)
+                        .padding(horizontal = 6.dp, vertical = 10.dp)
                 ) {
-                    shortLabels.forEachIndexed { i, lbl ->
-                        if (i > 0) {
+                    mainIndices.forEachIndexed { pos, idx ->
+                        if (pos > 0) {
                             Box(
                                 Modifier
                                     .width(1.dp)
                                     .fillMaxHeight()
-                                    .background(MaterialTheme.colorScheme.outlineVariant)
+                                    .padding(vertical = 6.dp)
+                                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                             )
                         }
-                        val isNext = isTodayView && i == nextIndex
+                        val isNext = isTodayView && idx == nextIndex
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .padding(horizontal = 2.dp)
                                 .background(
-                                    if (isNext) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                                    RoundedCornerShape(8.dp)
-                                ),
+                                    if (isNext) gold.copy(alpha = 0.14f) else Color.Transparent,
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .then(
+                                    if (isNext) Modifier.border(
+                                        width = 1.dp,
+                                        color = gold.copy(alpha = 0.55f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) else Modifier
+                                )
+                                .padding(vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Text(
-                                lbl,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isNext) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface
+                            Icon(
+                                imageVector = mainIcons[pos],
+                                contentDescription = null,
+                                tint = if (isNext) gold else gold.copy(alpha = 0.8f),
+                                modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.height(5.dp))
                             Text(
-                                shortHour(timeValues[i], persianDigits),
-                                style = MaterialTheme.typography.titleMedium,
+                                mainLabels[pos],
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                color = if (isNext) gold else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                shortHour(timeValues[idx], persianDigits),
+                                style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                maxLines = 1,
+                                color = if (isNext) gold else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
                 }
-                // خط زیر نوار: شهر + نزدیک‌ترین وقت (فقط برای امروز) یا روز انتخابی — نسخه ۱.۱۱.۱۶
-                if (isTodayView) {
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                // ردیف تکمیلی طلوع / غروب / نیمه‌شب + شمارش معکوس + باز/بستن ماه
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { monthTableVisible = !monthTableVisible }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = "${city.name} (${city.province}) — نزدیک‌ترین وقت: $nextLabel · مانده $nextDiffText",
+                        text = if (isTodayView) {
+                            "طلوع ${shortHour(times.sunrise, persianDigits)} · نزدیک‌ترین: $nextLabel ($nextDiffText)"
+                        } else {
+                            "طلوع ${shortHour(times.sunrise, persianDigits)} · غروب ${shortHour(times.sunset, persianDigits)} · نیمه‌شب ${shortHour(times.midnight, persianDigits)}"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                } else {
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "اوقات روز انتخابی: " + PersianText.weekDays.getOrElse(
-                            PersianText.weekdayIndexSat0(target)
-                        ) { "" } + " " +
-                                PersianText.jalaliDateFull(targetJ, false) +
-                                " — برای دیدن اوقات امروز، روز امروز را در تقویم لمس کنید",
+                        text = if (monthTableVisible) "بستن ماه" else "ماهانه",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        color = gold
+                    )
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown,
+                        contentDescription = "روزهای ماه و اوقات شرعی",
+                        tint = gold,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            .size(16.dp)
+                            .graphicsLayer { rotationZ = if (monthTableVisible) 180f else 0f }
                     )
                 }
             }
         }
 
-        // ---------- روزهای ماه مثل تقویم + اوقات روز انتخابی — نسخه ۱.۱۱.۱۰ (درخواست کاربر) ----------
-        if (monthTableVisible) {
-            Spacer(Modifier.height(10.dp))
-            SectionCard {
-                Column(Modifier.padding(10.dp)) {
-                    Text(
-                        "اوقات شرعی ${city.name} — ${PersianText.monthYear(todayJ.year, todayJ.month, persianDigits)}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    // شبکه روزهای ماه — دقیقاً مثل تقویم صفحه اصلی (ش ی د س چ پ ج)
-                    PrayerMonthGrid(
-                        jy = todayJ.year,
-                        jm = todayJ.month,
-                        todayJ = todayJ,
-                        selectedDay = selectedDay,
-                        holidayRepo = holidayRepo,
-                        persianDigits = persianDigits,
-                        onSelect = { selectedDay = it }
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    HorizontalDivider()
-                    Spacer(Modifier.height(8.dp))
-                    // اوقات روز انتخابی — همان نوار ۸ وقت
-                    val selG = CalendarConverter.jalaliToGregorian(todayJ.year, todayJ.month, selectedDay)
-                    val selDate = LocalDate.of(selG.year, selG.month, selG.day)
-                    val selTimes = PrayerTimesCalculator.compute(
-                        selDate, city.lat, city.lng, Cities.IRAN_TZ_HOURS, settings.prayerMethod
-                    )
-                    val selValues = listOf(
-                        selTimes.fajr, selTimes.sunrise, selTimes.dhuhr, selTimes.asr,
-                        selTimes.sunset, selTimes.maghrib, selTimes.isha, selTimes.midnight
-                    )
-                    val wdIdx = PersianText.weekdayIndexSat0(selDate)
-                    val selDayText = if (persianDigits) PersianText.toPersianDigits(selectedDay.toString())
-                    else selectedDay.toString()
-                    Text(
-                        text = "${PersianText.weekDays[wdIdx]} $selDayText " +
-                                "${PersianText.jalaliMonths[todayJ.month - 1]} — اوقات شرعی ${city.name}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min)
-                            .padding(vertical = 4.dp)
-                    ) {
-                        shortLabels.forEachIndexed { i, lbl ->
-                            if (i > 0) {
-                                Box(
-                                    Modifier
-                                        .width(1.dp)
+        // ---------- روزهای ماه + اوقات روز انتخابی ----------
+        AnimatedVisibility(
+            visible = monthTableVisible,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Column {
+                Spacer(Modifier.height(10.dp))
+                SectionCard {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(
+                            "اوقات شرعی ${city.name} — ${PersianText.monthYear(targetJ.year, targetJ.month, persianDigits)}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = gold
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        PrayerMonthGrid(
+                            jy = targetJ.year,
+                            jm = targetJ.month,
+                            todayJ = todayJ,
+                            selectedDay = selectedDay,
+                            holidayRepo = holidayRepo,
+                            persianDigits = persianDigits,
+                            onSelect = { selectedDay = it }
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        Spacer(Modifier.height(8.dp))
+                        val safeDay = selectedDay.coerceIn(
+                            1,
+                            CalendarConverter.jalaliMonthLength(targetJ.year, targetJ.month)
+                        )
+                        val selG = CalendarConverter.jalaliToGregorian(targetJ.year, targetJ.month, safeDay)
+                        val selDate = LocalDate.of(selG.year, selG.month, selG.day)
+                        val selTimes = PrayerTimesCalculator.compute(
+                            selDate, city.lat, city.lng, Cities.IRAN_TZ_HOURS, settings.prayerMethod
+                        )
+                        val selValues = listOf(
+                            selTimes.fajr, selTimes.sunrise, selTimes.dhuhr, selTimes.asr,
+                            selTimes.sunset, selTimes.maghrib, selTimes.isha, selTimes.midnight
+                        )
+                        val wdIdx = PersianText.weekdayIndexSat0(selDate)
+                        val selDayText = if (persianDigits) PersianText.toPersianDigits(safeDay.toString())
+                        else safeDay.toString()
+                        Text(
+                            text = "${PersianText.weekDays[wdIdx]} $selDayText " +
+                                "${PersianText.jalaliMonths[targetJ.month - 1]} — اوقات شرعی ${city.name}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = gold,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min)
+                                .padding(vertical = 4.dp)
+                        ) {
+                            shortLabels.forEachIndexed { i, lbl ->
+                                if (i > 0) {
+                                    Box(
+                                        Modifier
+                                            .width(1.dp)
+                                            .fillMaxHeight()
+                                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
                                         .fillMaxHeight()
-                                        .background(MaterialTheme.colorScheme.outlineVariant)
-                                )
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .padding(vertical = 2.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    lbl,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    shortHour(selValues[i], persianDigits),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                                        .padding(vertical = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        lbl,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        shortHour(selValues[i], persianDigits),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "هر روز را لمس کنید تا اوقات شرعی همان روز نمایش داده شود",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center
+                        )
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "هر روز را لمس کنید تا اوقات شرعی همان روز نمایش داده شود",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
                 }
             }
         }
     }
 
-    // ---------- دیالوگ تغییر شهرستان (منوی سه‌نقطه) ----------
     if (cityPickerVisible) {
         CityPickerDialog(
             cities = Cities.list,
@@ -465,7 +533,6 @@ fun PrayerTimesCard(
     }
 }
 
-/** ساعت کوتاه بدون صفر ابتدایی — دقیقاً مطابق عکس (۵:۱۱) */
 private fun shortHour(hourValue: Double, persianDigits: Boolean): String {
     var h = hourValue.toInt()
     var m = Math.round((hourValue - h) * 60)
@@ -474,28 +541,23 @@ private fun shortHour(hourValue: Double, persianDigits: Boolean): String {
     return if (persianDigits) PersianText.toPersianDigits(text) else text
 }
 
-/**
- * شبکه روزهای ماه اوقات شرعی — نسخه ۱.۱۱.۱۰ (درخواست کاربر: «می‌خوام مثل عکس
- * روزهای تقویم نمایش داده بشه») — مو‌به‌مو با شبکه صفحه اصلی تقویم:
- * سربرگ ش ی د س چ پ ج (جمعه رنگ تعطیل)، امروز با دکمه سبز پر، تعطیلی‌ها با رنگ تعطیل
- * و روز انتخابی با قاب رنگی؛ لمس هر روز آن را برای نمایش اوقات انتخاب می‌کند.
- */
 @Composable
 private fun PrayerMonthGrid(
-    jy: Int, jm: Int,
+    jy: Int,
+    jm: Int,
     todayJ: JalaliDate,
     selectedDay: Int,
     holidayRepo: HolidayRepository,
     persianDigits: Boolean,
     onSelect: (Int) -> Unit
 ) {
-    val monthLen = CalendarConverter.jalaliMonthLength(jy, jm)
-    val firstG = CalendarConverter.jalaliToGregorian(jy, jm, 1)
-    val firstDate = LocalDate.of(firstG.year, firstG.month, firstG.day)
-    val firstIndex = PersianText.weekdayIndexSat0(firstDate) // ۰=شنبه
+    val gold = persianGoldColor()
+    val monthLen = remember(jy, jm) { CalendarConverter.jalaliMonthLength(jy, jm) }
+    val firstG = remember(jy, jm) { CalendarConverter.jalaliToGregorian(jy, jm, 1) }
+    val firstDate = remember(firstG) { LocalDate.of(firstG.year, firstG.month, firstG.day) }
+    val firstIndex = remember(firstDate) { PersianText.weekdayIndexSat0(firstDate) }
 
     Column(Modifier.fillMaxWidth()) {
-        // سربرگ روزهای هفته — با نام کامل مثل تقویم صفحه اصلی (نسخه ۱.۱۱۷)
         Row(modifier = Modifier.fillMaxWidth()) {
             PersianText.weekDays.forEachIndexed { i, wd ->
                 Box(
@@ -507,7 +569,7 @@ private fun PrayerMonthGrid(
                         style = MaterialTheme.typography.labelMedium,
                         fontSize = 10.5.sp,
                         maxLines = 1,
-                        color = if (i == 6) holidayColor() else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (i == 6) holidayColor() else gold.copy(alpha = 0.85f)
                     )
                 }
             }
@@ -515,7 +577,6 @@ private fun PrayerMonthGrid(
 
         Spacer(Modifier.height(4.dp))
 
-        // شش ردیف هفته — چینش دقیقاً مثل MonthGrid صفحه اصلی
         var cellIndex = 0
         repeat(6) {
             Row(modifier = Modifier.fillMaxWidth()) {
@@ -536,19 +597,19 @@ private fun PrayerMonthGrid(
                                 modifier = Modifier
                                     .aspectRatio(1f)
                                     .padding(2.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(CircleShape)
                                     .background(
                                         when {
-                                            isToday -> MaterialTheme.colorScheme.primary
-                                            isSelected -> MaterialTheme.colorScheme.primaryContainer
+                                            isSelected -> gold.copy(alpha = 0.25f)
+                                            isToday -> gold.copy(alpha = 0.12f)
                                             else -> Color.Transparent
                                         }
                                     )
                                     .then(
-                                        if (isSelected && !isToday) Modifier.border(
-                                            width = 1.dp,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            shape = RoundedCornerShape(10.dp)
+                                        if (isSelected || isToday) Modifier.border(
+                                            width = 1.5.dp,
+                                            color = gold,
+                                            shape = CircleShape
                                         ) else Modifier
                                     )
                                     .clickable { onSelect(dayNum) },
@@ -559,7 +620,7 @@ private fun PrayerMonthGrid(
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
                                     color = when {
-                                        isToday -> MaterialTheme.colorScheme.onPrimary
+                                        isSelected || isToday -> gold
                                         isHoliday -> holidayColor()
                                         else -> MaterialTheme.colorScheme.onSurface
                                     }

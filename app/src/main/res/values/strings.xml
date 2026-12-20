@@ -35,6 +35,11 @@
          ads_reshow_hidden و ad_dismiss_cd — کاربر دیگر راه پنهان‌کردن ندارد) -->
     <string name="ad_label">تبلیغ</string>
     <string name="ad_open_cd">تبلیغ: %1$s — برای باز کردن لمس کنید</string>
+    <!-- کلید عمومی RSA پنل توسعه‌دهندگان کافه‌بازار (برای امنیت بیشتر امضای خرید) -->
+    <string name="bazaar_rsa_public_key" translatable="false"></string>
+    <string name="remove_ads_title">حذف تبلیغات (حمایت از برنامه)</string>
+    <string name="remove_ads_subtitle_free">نمایش بدون تبلیغ صفحه اصلی و حمایت از توسعه بادخزان</string>
+    <string name="remove_ads_subtitle_active">فعال ✓ — تبلیغات صفحه اصلی برای شما حذف شده‌اند</string>
 
     <!-- سبک آیکون نوار وضعیت — نسخهٔ ۱.۱۱.۳۵ (کار ۲) -->
     <string name="statusbar_icon_style_title">سبک آیکون نوار وضعیت</string>

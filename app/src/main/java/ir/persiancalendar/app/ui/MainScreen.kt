@@ -3,53 +3,63 @@ package ir.persiancalendar.app.ui
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Help
-import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.WbTwilight
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -62,67 +72,46 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
-import androidx.compose.ui.window.PopupPositionProvider
+import ir.persiancalendar.app.core.calendar.CalendarConverter
 import ir.persiancalendar.app.core.calendar.JalaliDate
 import ir.persiancalendar.app.data.db.EventEntity
 import ir.persiancalendar.app.data.prefs.AppSettings
 import ir.persiancalendar.app.data.support.AnnouncementBox
 import ir.persiancalendar.app.di.AppContainer
-import ir.persiancalendar.app.ui.components.AdImage
 import ir.persiancalendar.app.ui.account.AccountScreen
+import ir.persiancalendar.app.ui.assistant.OfflineAssistantScreen
 import ir.persiancalendar.app.ui.calendar.CalendarScreen
 import ir.persiancalendar.app.ui.calendar.DayDetailScreen
+import ir.persiancalendar.app.ui.components.AdImage
+import ir.persiancalendar.app.ui.dev.DevPanel
 import ir.persiancalendar.app.ui.events.EventEditorSheet
 import ir.persiancalendar.app.ui.events.EventsScreen
 import ir.persiancalendar.app.ui.prayer.PrayerScreen
 import ir.persiancalendar.app.ui.qibla.QiblaScreen
 import ir.persiancalendar.app.ui.reminder.ReminderEditorSheet
 import ir.persiancalendar.app.ui.reminder.RemindersScreen
-import ir.persiancalendar.app.ui.dev.DevGate
-import ir.persiancalendar.app.ui.dev.DevPanel
 import ir.persiancalendar.app.ui.settings.SettingsScreen
 import ir.persiancalendar.app.ui.support.SupportScreen
+import ir.persiancalendar.app.ui.theme.PersianGoldBright
+import ir.persiancalendar.app.ui.theme.PersianGoldDeep
+import ir.persiancalendar.app.ui.theme.PersianGoldOnPrimary
+import ir.persiancalendar.app.ui.theme.persianGoldColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-
-/** سبز دکمه «+» — مطابق طراحی خواسته‌شده کاربر (نسخه ۱.۳) */
-private val FabGreen = Color(0xFF1EA84D)
+import java.time.LocalDate
 
 /**
- * بدنه اصلی اپلیکیشن — نسخه ۱.۱۱.۷:
- *  - اطلاعیه‌ها عکس دارند: مدیر از پنل مدیریت عکس (گالری یا URL) ضمیمه می‌کند و
- *    شیت اطلاعیه‌ها همان عکس را نشان می‌دهد (درخواست کاربر).
- *  - دکمه‌های میان‌بر «قبله‌نما» و «یادآورها» کنار زنگ اطلاعیه در نوار بالا (درخواست کاربر).
- *  - نسخهٔ ۱.۱۱.۵۰ (درخواست کاربر): منوی سه‌نقطه از نوار بالا حذف شد («منو
- *    تنظیمات پایین دارم») — «اشتراک‌گذاری برنامه» و «پشتیبانی» به تنظیمات
- *    منتقل شدند (حساب از قبل آن‌جا بود)؛ آیتم «اوقات و قبله» نوار پایین به
- *    «قبله نما» تغییر کرد و اوقات شرعی از کارت اوقات صفحهٔ تقویم، صفحهٔ اذان
- *    و مقصدهای داخلی در دسترس می‌ماند.
- *  - نسخهٔ ۱.۱۱.۵۰: صفحهٔ اذان روی صفحهٔ روشن مستقیم و بالای همهٔ برنامه‌ها
- *    باز می‌شود (دسترسی «نمایش روی همهٔ برنامه‌ها» — SYSTEM_ALERT_WINDOW).
- *  - نسخه ۱.۱۱.۵: تبلیغات بنری AdMob و اینترستیشال حذف شدند؛ از نسخه ۱.۱۱.۶ بنرهای
- *    اختصاصی مدیر (پنل مدیریت ← تبلیغات صفحه اصلی) در صفحه اصلی تقویم نمایش داده می‌شوند.
- *  - صفحه «یادآورها» (نسخه ۱.۱۱): موتور یادآور عمومی آب/دارو/ورزش/شخصی با Room،
- *    AlarmManager دقیق، بازیابی بعد از ری‌استارت و اکشن‌های «انجام شد / بعداً یادآوری کن».
- *  - کارت اوقات شرعی (نوار افقی ۸ وقت) پایین صفحه اصلی تقویم، پیش از مناسبت‌های ماه.
- *  - زنگ اطلاعیه کنار منوی سه‌نقطه (نسخه ۱.۶): خبر و تبلیغ از پنل مدیریت با نقطه قرمز.
- *  - دکمه سبز «+»: در تقویم/رویدادها ثبت سریع رویداد، در یادآورها ساخت یادآور جدید
- *  - باز شدن مستقیم روی تب از اعلان همیشگی (openTabRequest)
- *  - نسخهٔ ۱.۱۱.۴۹: نوار ناوبری پایین با چهار بخش مطابق طرح کاربر (تقویم /
- *    اوقات و قبله / یادآور و رویداد / تنظیمات) — گروه‌های دوتایی با ضربهٔ
- *    دوباره بین صفحه‌ها می‌چرخند؛ منوی سه‌نقطه و میان‌برهای نوار بالا سرِ
- *    جای خود هستند و همهٔ شماره‌های تب (اعلان‌ها، مقصدهای داخلی تبلیغ)
- *    بدون تغییر کار می‌کنند.
+ * بدنه اصلی اپلیکیشن با سربرگ و نوار پایین سرمه‌ای‌طلایی مطابق تصاویر مرجع
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -130,10 +119,6 @@ fun MainScreen(
     settings: AppSettings,
     openTabRequest: Int = -1,
     openAnnouncements: Boolean = false,
-    // نسخهٔ ۱.۱۱.۵۳ (رفع «باز نشدن دوبارهٔ اعلان‌های ناوبری»): پس از مصرف
-    // درخواست، فراخوان آن را پاک می‌کند تا لمس دوبارهٔ اعلان — حتی وقتی
-    // برنامه باز است و onNewIntent همان مقدار قبلی را می‌فرستد — دوباره
-    // ناوبری را اجرا کند و چرخش صفحه هم ناوبری تکراری نسازد.
     onTabRequestConsumed: () -> Unit = {},
     onAnnouncementsConsumed: () -> Unit = {}
 ) {
@@ -141,17 +126,12 @@ fun MainScreen(
     val scope = rememberCoroutineScope()
 
     var selectedTab by remember { mutableStateOf(0) }
-    // روز انتخاب‌شده برای نمای روزانه (null = بسته)
     var dayDetail by remember { mutableStateOf<JalaliDate?>(null) }
-    // صفحه حساب کاربری و عضویت ویژه
     var accountVisible by remember { mutableStateOf(false) }
-    // پنل مدیریت تبلیغات (نسخه ۱.۲)
     var devPanelVisible by remember { mutableStateOf(false) }
-    // نسخهٔ ۱.۱۱.۲۱: کلید بازسازی بنرها پس از sync خوراک راه‌دور یا تغییر پنل مدیریت
+    var assistantVisible by remember { mutableStateOf(false) }
     var adsVersion by remember { mutableStateOf(0) }
-    // صفحه پشتیبانی (نسخه ۱.۵)
     var supportVisible by remember { mutableStateOf(false) }
-    // زنگ اطلاعیه (نسخه ۱.۶) — خبر و تبلیغ از پنل مدیریت
     var annSheetVisible by remember { mutableStateOf(false) }
     var annList by remember { mutableStateOf(AnnouncementBox.active(context)) }
     var annUnseen by remember { mutableStateOf(AnnouncementBox.unseenCount(context)) }
@@ -159,55 +139,43 @@ fun MainScreen(
         annList = AnnouncementBox.active(context)
         annUnseen = AnnouncementBox.unseenCount(context)
     }
-    // ویرایشگر رویداد
     var editorDate by remember { mutableStateOf<JalaliDate?>(null) }
     var editorExisting by remember { mutableStateOf<EventEntity?>(null) }
     var editorVisible by remember { mutableStateOf(false) }
-    // ویرایشگر یادآور (نسخه ۱.۱۱)
     var remEditorVisible by remember { mutableStateOf(false) }
     var remEditing by remember { mutableStateOf<ir.persiancalendar.app.data.db.ReminderEntity?>(null) }
 
-    // نسخهٔ ۱.۱۱.۲۵ (درخواست کاربر: «میخوام پنل مدیریت رو کسی جز من نبینه»):
-    // آیتم «پنل مدیریت» از منو حذف شد؛ ورود فقط از راه مخفی در تنظیمات است
-    // (۵ لمس پشت‌سرهم روی عنوان «درباره بادخزان») + همان رمز پنل.
-    val screenTitles = listOf("بادخزان", "اوقات شرعی", "قبله‌نما", "رویدادها", "یادآورها", "تنظیمات")
+    val screenTitles = listOf("بادخزان", "اذان و اوقات", "قبله‌نما", "رویدادها", "یادآورها", "تنظیمات")
 
-    // رویدادها یک بار برای همه صفحه‌ها
     val events by AppContainer.eventDao(context).observeAll().collectAsState(initial = emptyList())
     val holidayRepo = remember { AppContainer.holidayRepo(context) }
 
-    // باز شدن مستقیم روی تب از دکمه‌های اعلان همیشگی
     LaunchedEffect(openTabRequest) {
         if (openTabRequest in 0..5) {
             dayDetail = null
             accountVisible = false
             devPanelVisible = false
             supportVisible = false
+            assistantVisible = false
             selectedTab = openTabRequest
-            onTabRequestConsumed() // نسخهٔ ۱.۱۱.۵۳: درخواست مصرف شد — پاک می‌شود
+            onTabRequestConsumed()
         }
     }
 
-    // باز شدن مستقیم روی پنل اطلاعیه‌ها — لمس اعلان اطلاعیه (نسخه ۱.۱۱.۱۶)
     LaunchedEffect(openAnnouncements) {
         if (openAnnouncements) {
             annSheetVisible = true
             AnnouncementBox.markSeen(context)
             annUnseen = 0
-            onAnnouncementsConsumed() // نسخهٔ ۱.۱۱.۵۳: درخواست مصرف شد — پاک می‌شود
+            onAnnouncementsConsumed()
         }
     }
 
-    // آخرین زمان بررسی خوراک — هم برای باز شدن سرد و هم برای ON_RESUME (۱.۱۱.۲۵)
     var lastFeedSyncAt by remember { mutableStateOf(System.currentTimeMillis()) }
 
-    // بررسی خوراک اطلاعیه‌های همگانی مدیر — در هر باز شدن برنامه (نسخه ۱.۱۱.۱۶)
-    // نسخهٔ ۱.۱۱.۳۵: sync تبلیغات مدیریت‌شده (AdsFeed — ضد rollback) جای MainAdFeed شد
     LaunchedEffect(Unit) {
         lastFeedSyncAt = System.currentTimeMillis()
-        // نسخهٔ ۱.۱۱.۲۸: خروجی sync کل تغییرهاست (افزودن/به‌روزرسانی/حذف) —
-        // پس از حذف همگانی هم فهرست صفحهٔ اصلی بلافاصله تازه می‌شود
-        val (annChanges, adChanges) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val (annChanges, adChanges) = kotlinx.coroutines.withContext(Dispatchers.IO) {
             val a = ir.persiancalendar.app.data.support.AnnouncementFeed.sync(context)
             val b = ir.persiancalendar.app.data.support.AdsFeed.sync(context)
             a to b
@@ -216,11 +184,6 @@ fun MainScreen(
         if (adChanges) adsVersion++
     }
 
-    // ---------- نسخهٔ ۱.۱۱.۲۵ (گزارش کاربر: «تبلیغات دیر آپلود میشه») ----------
-    // قبلاً خوراک فقط در باز شدن سرد برنامه گرفته می‌شد و کاربری که برنامه را
-    // باز نگه می‌داشت هرگز بنر تازه نمی‌دید. اکنون با هر برگشت به برنامه
-    // (ON_RESUME) اگر بیش از ۱۰ دقیقه از آخرین بررسی گذشته باشد، خوراک اطلاعیه
-    // و بنر دوباره گرفته می‌شود تا تغییرها در چند ثانیه دیده شوند.
     val hostActivity = context as? androidx.activity.ComponentActivity
     DisposableEffect(hostActivity) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -229,11 +192,9 @@ fun MainScreen(
                 if (now - lastFeedSyncAt > 10 * 60_000L) {
                     lastFeedSyncAt = now
                     scope.launch(Dispatchers.IO) {
-                        // نسخهٔ ۱.۱۱.۲۸: کل تغییرها (شامل حذف) → رفرش فوری فهرست
-                        // نسخهٔ ۱.۱۱.۳۵: AdsFeed (فید تبلیغات مدیریت‌شده) جای MainAdFeed
                         val a = ir.persiancalendar.app.data.support.AnnouncementFeed.sync(context)
                         val b = ir.persiancalendar.app.data.support.AdsFeed.sync(context)
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        kotlinx.coroutines.withContext(Dispatchers.Main) {
                             if (a > 0) refreshAnnouncements()
                             if (b) adsVersion++
                         }
@@ -245,19 +206,7 @@ fun MainScreen(
         onDispose { hostActivity?.lifecycle?.removeObserver(obs) }
     }
 
-    // به‌روزرسانی اطلاعیه‌ها پس از بستن پنل مدیریت / شیت اطلاعیه (نسخه ۱.۶)
-    // نسخهٔ ۱.۱۱.۳۶ (گزارش کاربر: «تبلیغ که می‌ذارم نمایش داده نمی‌شود»):
-    // قبلاً بعد از بستن پنل فقط «کش» دوباره خوانده می‌شد و انتشار تازهٔ مدیر
-    // تا sync بعدی (باز شدن دوباره یا ۱۰ دقیقه) دیده نمی‌شد؛ اکنون بستن پنل
-    // یعنی همگام‌سازی فوری تبلیغات مدیریت‌شده — مدیر بلافاصله نتیجه را می‌بیند.
     var wasDevPanelOpen by remember { mutableStateOf(false) }
-    // نسخهٔ ۱.۱۱.۳۸ (گزارش کاربر: «وقتی تبلیغ می‌ذارم خیلی دیر بالا میاد»):
-    // بستن پنل فقط یک‌بار sync می‌زد و چون امضای CI خوراک حدود ۱ تا ۳ دقیقه بعد
-    // آماده می‌شود، همان sync معمولاً مردود می‌شد و تبلیغ تا sync بعدی (باز شدن
-    // دوباره یا ۱۰ دقیقه) دیر می‌رسید. اکنون بستن پنل یک حلقهٔ بازآزمون کوتاه
-    // راه می‌اندازد: هر ۴۰ ثانیه، حداکثر ۱۲ بار (~۸ دقیقه — پوشش امضای CI و
-    // کش ۵ دقیقه‌ای raw)؛ به‌محض پذیرفته‌شدن فید تازه، نمایش همان لحظه رفرش و
-    // حلقه متوقف می‌شود. باز شدن دوبارهٔ پنل حلقهٔ قبلی را لغو می‌کند.
     var adsSyncJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     LaunchedEffect(devPanelVisible, annSheetVisible, supportVisible) {
         refreshAnnouncements()
@@ -269,7 +218,7 @@ fun MainScreen(
                 var attempts = 0
                 while (attempts < 12) {
                     attempts++
-                    val b = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val b = kotlinx.coroutines.withContext(Dispatchers.IO) {
                         ir.persiancalendar.app.data.support.AdsFeed.sync(context)
                     }
                     if (b) {
@@ -280,22 +229,18 @@ fun MainScreen(
                 }
             }
         } else {
-            // باز شدن دوبارهٔ پنل: حلقهٔ قبلی بی‌معناست (انتشار تازه در راه است)
             adsSyncJob?.cancel()
-            // نسخهٔ ۱.۱۱.۲۱: بنرها هم بعد از بستن پنل مدیریت دوباره خوانده می‌شوند
             adsVersion++
         }
     }
 
-    // ---------- نسخه ۱.۱۱.۳ (گزارش کاربر): دکمه برگشت گوشی ----------
-    // در تنظیمات، سایر تب‌ها و صفحه‌های تمام‌صفحه، دکمه برگشت به جای خروج از برنامه
-    // به صفحه اصلی تقویم برمی‌گردد؛ فقط روی خود صفحه اصلی تقویم، برگشت برنامه را می‌بندد
     BackHandler(
         enabled = selectedTab != 0 || dayDetail != null ||
-                accountVisible || devPanelVisible || supportVisible
+            accountVisible || devPanelVisible || supportVisible || assistantVisible
     ) {
         when {
             dayDetail != null -> dayDetail = null
+            assistantVisible -> assistantVisible = false
             accountVisible -> accountVisible = false
             devPanelVisible -> devPanelVisible = false
             supportVisible -> supportVisible = false
@@ -303,127 +248,203 @@ fun MainScreen(
         }
     }
 
+    val showChrome = !accountVisible && !devPanelVisible && !supportVisible && !assistantVisible && dayDetail == null
+    val gold = persianGoldColor()
+
     Scaffold(
-        // ---------- نوار بالا با منوی سه‌نقطه سمت چپ (نسخه ۱.۵) ----------
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            if (!accountVisible && !devPanelVisible && !supportVisible && dayDetail == null) {
-                Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-                    // نسخه ۱.۱۱.۲: statusBarsPadding — دکمه سه‌نقطه و زنگ اطلاعیه و عنوان
-                    // دیگر زیر نوار وضعیت سیستم (ساعت/باتری) نمی‌روند (گزارش کاربر)
+            if (showChrome) {
+                Surface(color = MaterialTheme.colorScheme.background) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            screenTitles.getOrElse(selectedTab) { "بادخزان" },
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                        Spacer(Modifier.weight(1f))
-                        // ---------- میان‌برهای کنار زنگ اطلاعیه — نسخه ۱.۱۱.۷ (درخواست کاربر) ----------
-                        // قبله‌نما و یادآورها با یک لمس، کنار زنگ اطلاعیه در نوار بالا
-                        androidx.compose.material3.IconButton(onClick = { selectedTab = 2 }) {
-                            Icon(
-                                Icons.Filled.Explore,
-                                contentDescription = "قبله‌نما",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        androidx.compose.material3.IconButton(onClick = { selectedTab = 4 }) {
-                            Icon(
-                                Icons.Filled.Alarm,
-                                contentDescription = "یادآورها",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        // زنگ اطلاعیه با نقطه قرمز — خبر و تبلیغ مدیر (نسخه ۱.۶)
-                        androidx.compose.material3.IconButton(onClick = {
-                            annSheetVisible = true
-                            AnnouncementBox.markSeen(context)
-                            annUnseen = 0
-                        }) {
-                            BadgedBox(
-                                badge = {
-                                    if (annUnseen > 0) {
-                                        Badge(containerColor = Color(0xFFE53935))
-                                    }
-                                }
-                            ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = gold.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, gold.copy(alpha = 0.35f)),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    Icons.Filled.Notifications,
-                                    contentDescription = "اطلاعیه‌ها — خبر و تبلیغ"
+                                    Icons.Filled.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = gold,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
-                        // ---------- نسخهٔ ۱.۱۱.۵۰: منوی سه‌نقطه حذف شد ----------
-                        // (درخواست کاربر: «اون سه نقطه بالا که منو تنظیمات هست پاک
-                        // بشه چون منو تنظیمات پایین دارم») — حساب کاربری در
-                        // تنظیمات بود؛ اشتراک‌گذاری برنامه و پشتیبانی هم به
-                        // تنظیمات منتقل شدند تا از دست نروند.
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = screenTitles.getOrElse(selectedTab) { "بادخزان" },
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = gold
+                            )
+                            if (selectedTab == 0 || selectedTab == 5) {
+                                Text(
+                                    text = "گاه‌شماری پیشرفته فارسی",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        // میان‌برهای نوار بالا با قاب سرمه‌ای طلایی
+                        TopBarShortcutBox(
+                            selected = assistantVisible,
+                            icon = Icons.Filled.AutoAwesome,
+                            contentDescription = "دستیار هوشمند آفلاین",
+                            testTag = "topbar_assistant_button",
+                            onClick = { assistantVisible = true }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        TopBarShortcutBox(
+                            selected = selectedTab == 2,
+                            icon = if (selectedTab == 2) Icons.Filled.Explore else Icons.Outlined.Explore,
+                            contentDescription = "قبله‌نما",
+                            testTag = "topbar_qibla_button",
+                            onClick = { selectedTab = 2 }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        TopBarShortcutBox(
+                            selected = selectedTab == 4,
+                            icon = if (selectedTab == 4) Icons.Filled.Alarm else Icons.Outlined.Alarm,
+                            contentDescription = "یادآورها",
+                            testTag = "topbar_reminders_button",
+                            onClick = { selectedTab = 4 }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(
+                                1.dp,
+                                if (annUnseen > 0) gold.copy(alpha = 0.55f)
+                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                            ),
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    annSheetVisible = true
+                                    AnnouncementBox.markSeen(context)
+                                    annUnseen = 0
+                                }
+                                .testTag("topbar_announcements_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                BadgedBox(
+                                    badge = {
+                                        if (annUnseen > 0) {
+                                            Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                                Text(
+                                                    if (settings.persianDigits)
+                                                        ir.persiancalendar.app.core.calendar.PersianText.toPersianDigits(annUnseen.toString())
+                                                    else annUnseen.toString(),
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        if (annUnseen > 0) Icons.Filled.Notifications
+                                        else Icons.Outlined.Notifications,
+                                        contentDescription = "اطلاعیه‌ها — خبر و تبلیغ",
+                                        tint = if (annUnseen > 0) gold
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         },
-        // ---------- نوار ناوبری پایین صفحه — نسخهٔ ۱.۱۱.۵۰ (درخواست کاربر) ----------
-        // چهار بخش: تقویم / قبله نما / یادآور و رویداد / تنظیمات — آیتم «اوقات و
-        // قبله» به «قبله نما» تغییر کرد. در چیدمان راست‌به‌چپ، نخستین آیتم سمت
-        // راست می‌نشیند. گروه «یادآور و رویداد» با ضربهٔ دوباره بین صفحه‌هایش
-        // می‌چرخد و هر دو زیرِ همان آیتم هایلایت می‌شوند. صفحه‌های تمام‌صفحه
-        // (حساب، پنل مدیریت، پشتیبانی، نمای روز) نوار را نمی‌گیرند — همان شرط topBar.
         bottomBar = {
-            if (!accountVisible && !devPanelVisible && !supportVisible && dayDetail == null) {
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = {
-                            selectedTab = 0
-                            dayDetail = null
-                        },
-                        icon = { Icon(Icons.Filled.CalendarMonth, contentDescription = null) },
-                        label = { Text("تقویم") }
-                    )
-                    // نسخهٔ ۱.۱۱.۵۰ (درخواست کاربر): به‌جای «اوقات و قبله» فقط
-                    // «قبله نما» — اوقات شرعی از کارت اوقات پایین صفحهٔ تقویم،
-                    // صفحهٔ اذان و مقصدهای داخلی در دسترس می‌ماند
-                    NavigationBarItem(
-                        selected = selectedTab == 2,
-                        onClick = {
-                            dayDetail = null
-                            selectedTab = 2
-                        },
-                        icon = { Icon(Icons.Filled.Explore, contentDescription = null) },
-                        label = { Text("قبله نما") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 3 || selectedTab == 4,
-                        onClick = {
-                            dayDetail = null
-                            // اگر همین بخش فعال است، ضربهٔ بعدی بین یادآورها و رویدادها می‌چرخد
-                            selectedTab = if (selectedTab == 4) 3 else 4
-                        },
-                        icon = { Icon(Icons.Filled.Alarm, contentDescription = null) },
-                        label = { Text("یادآور و رویداد") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 5,
-                        onClick = {
-                            selectedTab = 5
-                            dayDetail = null
-                        },
-                        icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                        label = { Text("تنظیمات") }
-                    )
+            if (showChrome) {
+                Surface(
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, gold.copy(alpha = 0.22f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GoldDockNavItem(
+                            selected = selectedTab == 0,
+                            icon = if (selectedTab == 0) Icons.Filled.CalendarMonth else Icons.Outlined.CalendarMonth,
+                            label = "تقویم",
+                            gold = gold,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("nav_calendar"),
+                            onClick = {
+                                selectedTab = 0
+                                dayDetail = null
+                            }
+                        )
+                        val eventsSelected = selectedTab == 3 || selectedTab == 4
+                        GoldDockNavItem(
+                            selected = eventsSelected,
+                            icon = if (eventsSelected) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                            label = "رویدادها",
+                            gold = gold,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("nav_reminders_events"),
+                            onClick = {
+                                dayDetail = null
+                                selectedTab = if (selectedTab == 3) 4 else 3
+                            }
+                        )
+                        val prayerOrQibla = selectedTab == 1 || selectedTab == 2
+                        GoldDockNavItem(
+                            selected = prayerOrQibla,
+                            icon = if (prayerOrQibla) Icons.Filled.WbTwilight else Icons.Outlined.WbTwilight,
+                            label = "اذان و اوقات",
+                            gold = gold,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("nav_qibla"),
+                            onClick = {
+                                dayDetail = null
+                                selectedTab = if (selectedTab == 1) 2 else 1
+                            }
+                        )
+                        GoldDockNavItem(
+                            selected = selectedTab == 5,
+                            icon = if (selectedTab == 5) Icons.Filled.Settings else Icons.Outlined.Settings,
+                            label = "تنظیمات",
+                            gold = gold,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("nav_settings"),
+                            onClick = {
+                                selectedTab = 5
+                                dayDetail = null
+                            }
+                        )
+                    }
                 }
             }
         },
-        // ---------- نسخه ۱.۱۱.۵: نوار پایین تبلیغات حذف شد — پایین صفحه محتواست ----------
-        // ---------- دکمه سبز «+» — رویداد جدید در تقویم/رویدادها، یادآور جدید در یادآورها ----------
         floatingActionButton = {
-            if (!accountVisible && !devPanelVisible && !supportVisible && dayDetail == null &&
-                (selectedTab == 0 || selectedTab == 3 || selectedTab == 4)
-            ) {
+            if (showChrome && (selectedTab == 0 || selectedTab == 3 || selectedTab == 4)) {
                 FloatingActionButton(
                     onClick = {
                         if (selectedTab == 4) {
@@ -435,34 +456,68 @@ fun MainScreen(
                             editorVisible = true
                         }
                     },
-                    shape = RoundedCornerShape(18.dp),
-                    containerColor = FabGreen,
-                    contentColor = Color.White
+                    shape = CircleShape,
+                    containerColor = Color.Transparent,
+                    contentColor = PersianGoldOnPrimary,
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
+                    modifier = Modifier
+                        .size(58.dp)
+                        .shadow(10.dp, CircleShape, ambientColor = gold, spotColor = gold)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(PersianGoldBright, PersianGoldDeep)
+                            ),
+                            CircleShape
+                        )
+                        .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                        .testTag("main_fab_add")
                 ) {
                     Icon(
                         Icons.Filled.Add,
-                        contentDescription = if (selectedTab == 4) "یادآور جدید" else "ثبت رویداد جدید"
+                        contentDescription = if (selectedTab == 4) "یادآور جدید" else "ثبت رویداد جدید",
+                        modifier = Modifier.size(28.dp)
                     )
                 }
             }
         }
     ) { padding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            if (!devPanelVisible && !accountVisible && !supportVisible && !assistantVisible && dayDetail == null &&
+                (selectedTab == 1 || selectedTab == 2 || selectedTab == 3 || selectedTab == 4)
+            ) {
+                SubTabSegmentedHeader(
+                    selectedTab = selectedTab,
+                    gold = gold,
+                    onSelect = { selectedTab = it }
+                )
+            }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (devPanelVisible) {
-                // ---------- پنل مدیریت تبلیغات (نسخه ۱.۲) ----------
                 DevPanel(onBack = { devPanelVisible = false })
+            } else if (assistantVisible) {
+                OfflineAssistantScreen(
+                    settings = settings,
+                    holidayRepo = holidayRepo,
+                    onBack = { assistantVisible = false },
+                    onOpenTab = { tabIdx ->
+                        assistantVisible = false
+                        dayDetail = null
+                        selectedTab = tabIdx.coerceIn(0, 5)
+                    },
+                    onOpenDay = { d ->
+                        assistantVisible = false
+                        dayDetail = d
+                    }
+                )
             } else if (accountVisible) {
-                // ---------- حساب کاربری و عضویت ویژه ----------
                 AccountScreen(onBack = { accountVisible = false })
             } else if (supportVisible) {
-                // ---------- پشتیبانی — ارسال پیام به مدیر (نسخه ۱.۵) ----------
                 SupportScreen(onBack = { supportVisible = false })
             } else if (dayDetail != null) {
-                // ---------- نمای روزانه ----------
                 DayDetailScreen(
                     jalali = dayDetail!!,
                     events = events,
@@ -484,125 +539,180 @@ fun MainScreen(
                     }
                 )
             } else {
-                when (selectedTab) {
-                    0 -> CalendarScreen(
-                        events = events,
-                        holidayRepo = holidayRepo,
-                        settings = settings,
-                        persianDigits = settings.persianDigits,
-                        showHijri = settings.showHijri,
-                        onOpenPrayer = { selectedTab = 1 },
-                        adsRefresh = adsVersion,
-                        // نسخهٔ ۱.۱۱.۴۰ (کار ۳): ضربه روی روز → پنل جزئیات (خود تقویم)؛
-                        // نگه‌داشتن روز یا «افزودن رویداد»/«ویرایش» پنل → ویرایشگر رویداد
-                        onAddEvent = { d ->
-                            editorDate = d
-                            editorExisting = null
-                            editorVisible = true
-                        },
-                        onEditEvent = { e ->
-                            editorDate = null
-                            editorExisting = e
-                            editorVisible = true
-                        },
-                        // نسخهٔ ۱.۱۱.۳۵: مقصد داخلی آیتم‌های تبلیغ — فقط کلیدهای
-                        // لیست‌سفید AdsFeedPolicy؛ هر کلید به مقصد شناخته‌شدهٔ خود اپ می‌رود
-                        onOpenInternal = { key ->
-                            dayDetail = null
-                            when (key) {
-                                "calendar" -> selectedTab = 0
-                                "prayer" -> selectedTab = 1
-                                "qibla" -> selectedTab = 2
-                                "events" -> selectedTab = 3
-                                "reminders" -> selectedTab = 4
-                                "announcements" -> {
-                                    annSheetVisible = true
-                                    AnnouncementBox.markSeen(context)
-                                    annUnseen = 0
+                Crossfade(
+                    targetState = selectedTab,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "tabCrossfade"
+                ) { tab ->
+                    when (tab) {
+                        0 -> CalendarScreen(
+                            events = events,
+                            holidayRepo = holidayRepo,
+                            settings = settings,
+                            persianDigits = settings.persianDigits,
+                            showHijri = settings.showHijri,
+                            onOpenPrayer = { selectedTab = 1 },
+                            adsRefresh = adsVersion,
+                            onAddEvent = { d ->
+                                editorDate = d
+                                editorExisting = null
+                                editorVisible = true
+                            },
+                            onEditEvent = { e ->
+                                editorDate = null
+                                editorExisting = e
+                                editorVisible = true
+                            },
+                            onOpenInternal = { key ->
+                                dayDetail = null
+                                when (key) {
+                                    "calendar" -> selectedTab = 0
+                                    "prayer" -> selectedTab = 1
+                                    "qibla" -> selectedTab = 2
+                                    "events" -> selectedTab = 3
+                                    "reminders" -> selectedTab = 4
+                                    "announcements" -> {
+                                        annSheetVisible = true
+                                        AnnouncementBox.markSeen(context)
+                                        annUnseen = 0
+                                    }
+                                    "support" -> supportVisible = true
+                                    "account" -> accountVisible = true
                                 }
-                                "support" -> supportVisible = true
-                                "account" -> accountVisible = true
                             }
-                        }
-                    )
+                        )
 
-                    // نسخهٔ ۱.۱۱.۴۹: گروه «اوقات و قبله» — هر دو صفحه زیرِ همان
-                    // آیتمِ نوار پایین هایلایت می‌شوند و ضربهٔ دوباره می‌چرخاند
-                    1, 2 -> if (selectedTab == 1) PrayerScreen(
-                        settings = settings,
-                        persianDigits = settings.persianDigits,
-                        onSettingsChange = { /* تنظیمات از طریق DataStore جریان می‌یابد */ }
-                    ) else QiblaScreen(settings = settings)
+                        1 -> PrayerScreen(
+                            settings = settings,
+                            persianDigits = settings.persianDigits,
+                            onSettingsChange = { }
+                        )
 
-                    // نسخهٔ ۱.۱۱.۴۹: گروه «یادآور و رویداد» — مانند اوقات و قبله
-                    3, 4 -> if (selectedTab == 3) EventsScreen(
-                        events = events,
-                        persianDigits = settings.persianDigits,
-                        onEdit = { e ->
-                            editorExisting = e
-                            editorDate = null
-                            editorVisible = true
-                        },
-                        onDelete = { e ->
-                            scope.launch(Dispatchers.IO) {
-                                AppContainer.eventDao(context).delete(e)
-                                ir.persiancalendar.app.notifications.AlarmScheduler
-                                    .cancelEventReminder(context, e.id)
+                        2 -> QiblaScreen(settings = settings)
+
+                        3 -> EventsScreen(
+                            events = events,
+                            persianDigits = settings.persianDigits,
+                            onEdit = { e ->
+                                editorExisting = e
+                                editorDate = null
+                                editorVisible = true
+                            },
+                            onDelete = { e ->
+                                scope.launch(Dispatchers.IO) {
+                                    AppContainer.eventDao(context).delete(e)
+                                    ir.persiancalendar.app.notifications.AlarmScheduler
+                                        .cancelEventReminder(context, e.id)
+                                }
+                            },
+                            onTogglePin = { e ->
+                                val nextPinned = !e.isPinned
+                                scope.launch(Dispatchers.IO) {
+                                    AppContainer.eventDao(context).update(e.copy(isPinned = nextPinned))
+                                }
+                                Toast.makeText(
+                                    context,
+                                    if (nextPinned) "شمارش معکوس در تقویم سنجاق شد" else "از شمارش معکوس تقویم برداشته شد",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
-                        }
-                    ) else RemindersScreen(persianDigits = settings.persianDigits)
+                        )
 
-                    5 -> SettingsScreen(
-                        settings = settings,
-                        onOpenAccount = { accountVisible = true },
-                        onDevPanel = { devPanelVisible = true },
-                        // نسخهٔ ۱.۱۱.۵۰: «پشتیبانی» پس از حذف منوی سه‌نقطه از تنظیمات
-                        onOpenSupport = { supportVisible = true }
-                    )
+                        4 -> RemindersScreen(persianDigits = settings.persianDigits)
+
+                        5 -> SettingsScreen(
+                            settings = settings,
+                            onOpenAccount = { accountVisible = true },
+                            onDevPanel = { devPanelVisible = true },
+                            onOpenSupport = { supportVisible = true },
+                            onOpenAssistant = { assistantVisible = true }
+                        )
+                    }
                 }
+            }
             }
         }
     }
 
-    // ---------- شیت اطلاعیه‌ها — زنگ کنار منوی سه‌نقطه (نسخه ۱.۶) ----------
+    // ---------- شیت اطلاعیه‌ها ----------
     if (annSheetVisible) {
         ModalBottomSheet(onDismissRequest = { annSheetVisible = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
                     .padding(horizontal = 18.dp)
                     .padding(bottom = 26.dp)
             ) {
-                Text("اطلاعیه‌ها", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(10.dp))
-                if (annList.isEmpty()) {
-                    Text(
-                        "اطلاعیه‌ای فعال نیست",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Notifications,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
                     )
+                    Spacer(Modifier.width(8.dp))
+                    Text("اطلاعیه‌ها", style = MaterialTheme.typography.titleLarge)
+                }
+                Spacer(Modifier.height(12.dp))
+                if (annList.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                Icons.Filled.NotificationsNone,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(34.dp)
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "اطلاعیه‌ای فعال نیست",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "خبرها و اطلاعیه‌های تازهٔ بادخزان این‌جا نمایش داده می‌شوند",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
                 annList.asReversed().forEach { a ->
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 5.dp)
                     ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(
-                                a.typeLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (a.type == "ad") Color(0xFFB8860B)
-                                else MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.height(3.dp))
+                        Column(Modifier.padding(14.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (a.type == "ad") persianGoldColor().copy(alpha = 0.14f)
+                                else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                            ) {
+                                Text(
+                                    a.typeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (a.type == "ad") persianGoldColor()
+                                    else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
                             Text(a.title, style = MaterialTheme.typography.titleMedium)
-                            // ---------- عکس اطلاعیه — نسخه ۱.۱۱.۷ (درخواست کاربر) ----------
                             if (a.image.isNotBlank()) {
                                 Spacer(Modifier.height(8.dp))
-                                // نسخهٔ ۱.۱۱.۲۰: لمس بنر اطلاعیه هم لینک را باز می‌کند
                                 AdImage(
                                     source = a.image,
                                     modifier = Modifier
@@ -617,17 +727,18 @@ fun MainScreen(
                                         )
                                 )
                             }
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                a.body,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (a.body.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    a.body,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             if (a.link.isNotBlank()) {
                                 Spacer(Modifier.height(6.dp))
-                                androidx.compose.material3.TextButton(
+                                TextButton(
                                     onClick = {
-                                        // نسخهٔ ۱.۱۱.۲۰: باز کردن امن لینک (بدون https هم کار می‌کند)
                                         ir.persiancalendar.app.ui.components.LinkOpener
                                             .openOrToast(context, a.link)
                                     }
@@ -640,7 +751,6 @@ fun MainScreen(
         }
     }
 
-    // ---------- ویرایشگر یادآور (نسخه ۱.۱۱) ----------
     if (remEditorVisible || remEditing != null) {
         ReminderEditorSheet(
             existing = remEditing,
@@ -651,16 +761,14 @@ fun MainScreen(
         )
     }
 
-    // ---------- ویرایشگر رویداد ----------
     if (editorVisible) {
         EventEditorSheet(
             initialDate = editorDate
                 ?: editorExisting?.let {
-                    ir.persiancalendar.app.core.calendar.CalendarConverter
-                        .gregorianToJalali(it.gy, it.gm, it.gd)
+                    CalendarConverter.gregorianToJalali(it.gy, it.gm, it.gd)
                 }
-                ?: ir.persiancalendar.app.core.calendar.CalendarConverter.let { cc ->
-                    val now = java.time.LocalDate.now()
+                ?: CalendarConverter.let { cc ->
+                    val now = LocalDate.now()
                     cc.gregorianToJalali(now.year, now.monthValue, now.dayOfMonth)
                 },
             existing = editorExisting,
@@ -672,7 +780,143 @@ fun MainScreen(
         )
     }
 }
-/** اشتراک‌گذاری برنامه از منوی سه‌نقطه — با لانچر امن (نسخه ۱.۱۱.۵) */
+
+@Composable
+private fun SubTabSegmentedHeader(
+    selectedTab: Int,
+    gold: Color,
+    onSelect: (Int) -> Unit
+) {
+    val pair = if (selectedTab == 1 || selectedTab == 2) {
+        (1 to "اوقات شرعی") to (2 to "قبله‌نما")
+    } else {
+        (3 to "رویدادها") to (4 to "یادآورها")
+    }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf(pair.first, pair.second).forEach { (tabIndex, label) ->
+                val active = selectedTab == tabIndex
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (active) gold.copy(alpha = 0.18f) else Color.Transparent
+                        )
+                        .then(
+                            if (active) Modifier.border(
+                                1.dp,
+                                gold.copy(alpha = 0.55f),
+                                RoundedCornerShape(12.dp)
+                            ) else Modifier
+                        )
+                        .clickable(role = Role.Tab) { onSelect(tabIndex) }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        color = if (active) gold else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopBarShortcutBox(
+    selected: Boolean,
+    icon: ImageVector,
+    contentDescription: String,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val gold = persianGoldColor()
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) gold.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            if (selected) gold.copy(alpha = 0.65f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+        ),
+        modifier = Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                icon,
+                contentDescription = contentDescription,
+                tint = if (selected) gold else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun GoldDockNavItem(
+    selected: Boolean,
+    icon: ImageVector,
+    label: String,
+    gold: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .width(34.dp)
+                .height(3.dp)
+                .background(
+                    color = if (selected) gold else Color.Transparent,
+                    shape = CircleShape
+                )
+        )
+        Spacer(Modifier.height(6.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) gold else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) gold else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** اشتراک‌گذاری برنامه — با لانچر امن */
 fun shareApp(context: android.content.Context) {
     val ok = runCatching {
         val send = Intent(Intent.ACTION_SEND).apply {
@@ -680,7 +924,7 @@ fun shareApp(context: android.content.Context) {
             putExtra(
                 Intent.EXTRA_TEXT,
                 "بادخزان (تقویم فارسی) — تقویم کامل شمسی با اوقات شرعی، قبله‌نما و یادآور\n" +
-                        "https://github.com/ahmaddaneshvar1992-oss/PersianCalendar/releases"
+                    "https://github.com/ahmaddaneshvar1992-oss/PersianCalendar/releases"
             )
         }
         context.startActivity(Intent.createChooser(send, "اشتراک‌گذاری برنامه"))

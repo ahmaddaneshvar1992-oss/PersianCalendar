@@ -19,69 +19,39 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
+        resourceConfigurations += listOf("fa", "en")
     }
 
-    // ====================================================================
-    // نسخهٔ ۱.۱۱.۳۰ (بازرسی امنیتی مرحلهٔ دوم: «پنل ادمین هنوز داخل اپ است»،
-    // «githubToken هنوز در اپ هست») — تفکیک فلاور:
-    //   public : نسخهٔ کاربران — هیچ پنل مدیریت، رمز پنل یا توکنی ندارد؛
-    //            کد آن‌ها اصلاً کامپایل نمی‌شود (پوشهٔ src/admin در این فلاور نیست).
-    //   admin  : نسخهٔ شخصی مدیر — پنل کامل با توکن انتشار؛ فقط برای دستگاه خودش.
-    // هر دو فلاور همان applicationId/versionCode/امضا را دارند؛ APK منتشرشده
-    // برای کاربران همیشه «public» است.
-    //
-    // نسخهٔ ۱.۱۱.۴۵ (بازرسی امنیتی مرحلهٔ سوم — کار ۳):
-    //   - versionNameSuffix «-admin»: نسخهٔ مدیر در «درباره» و تنظیمات دستگاه
-    //     بی‌ابهام شناخته می‌شود؛
-    //   - نام («بادخزان مدیر») و پس‌زمینهٔ آیکون متفاوت در src/admin/res —
-    //     از نصب‌های عمومی تشخیص‌پذیر است؛
-    //   - تصمیم آگاهانه دربارهٔ applicationIdSuffix: «.admin» عمداً اضافه
-    //     نمی‌شود؛ چون نصب مدیر باید روی دستگاهِ خودِ مدیر «به‌روزرسانی درجا»ی
-    //     نسخهٔ عمومی باشد و رمز/توکن/تنظیمات در همان DataStore مشترک بماند
-    //     (طراحی ۱.۱۱.۳۰). جداسازی امنیتی از مسیر کد (src/admin) تضمین می‌شود
-    //     نه از مسیر package id. اگر روزی نسخهٔ هم‌نصب با نسخهٔ عمومی خواستید:
-    //     یک خط applicationIdSuffix = ".admin" به فلاور admin اضافه کنید (و
-    //     سپس فقط یک بار رمز/توکن را در نصب تازه بگذارید).
-    //   - پروایدر/FileProvider در مانیفست وجود ندارد (بازرسی ۱.۱۱.۴۵) —
-    //     هیچ authority برای تداخل applicationId وجود ندارد؛ اگر بعداً افزوده
-    //     شد، authority باید ${applicationId} باشد.
-    // ====================================================================
-    flavorDimensions += "distribution"
+    // نسخهٔ ۱.۱۱.۵۴ — دو فلاور جدا (به‌جای جابه‌جایی دستی srcDir در CI):
+    //  - public: نسخهٔ عمومی برای انتشار در کافه‌بازار (applicationId: ir.persiancalendar.app)
+    //  - admin:  نسخهٔ شخصی مدیر با پنل مدیریت (applicationId: ir.persiancalendar.app.admin)
+    //    پسوند .admin باعث می‌شود هر دو اپ در کنار هم نصب شوند و امضای هر دو یکسان است.
+    // کد هر فلاور به‌طور خودکار از src/<flavor>/java و src/<flavor>/res خوانده می‌شود؛
+    // تست‌های یونیت فلاور admin هم به‌طور خودکار از src/testAdmin/java می‌آیند.
+    flavorDimensions += "variant"
     productFlavors {
         create("public") {
-            dimension = "distribution"
+            dimension = "variant"
         }
         create("admin") {
-            dimension = "distribution"
+            dimension = "variant"
+            applicationIdSuffix = ".admin"
             versionNameSuffix = "-admin"
         }
     }
 
-    // ====================================================================
-    // امضای ثابت نسخهٔ ۱.۱۱.۱۸ (رفع باگ «به‌روزرسانی نصب نمی‌شود» — درخواست کاربر)
-    //
-    // مشکل: CI قبلاً assembleDebug می‌ساخت که با کلیدِ debug موقتیِ رانِنر
-    // امضا می‌شد؛ چون هر اجرای CI کلید جدیدی تولید می‌کرد، هر APK جدید
-    // امضای متفاوتی داشت و اندروید با خطای «package conflicts with an
-    // existing package» اجازهٔ نصب روی نسخهٔ قبلی را نمی‌داد — کاربر
-    // مجبور بود هر بار برنامه را حذف و دوباره نصب کند.
-    //
-    // راه‌حل: keystore ثابت داخل مخزن (signing/badkhan-release.jks) و
-    // امضای «هر دو» نوع debug و release با همان کلید — از این به بعد همهٔ
-    // نسخه‌ها امضای یکسان دارند و به‌روزرسانی مستقیم روی نسخهٔ قبلی نصب
-    // می‌شود (بدون حذف برنامه).
-    // ====================================================================
     signingConfigs {
         create("release") {
             storeFile = rootProject.file("signing/badkhan-release.jks")
-            // نسخهٔ ۱.۱۱.۳۲ (بازرسی امنیتی): رمز از Secret/محیط خوانده می‌شود؛
-            // مقدار فعلی فقط fallback موقت است تا CI تا تعریف Secret نشکند —
-            // پس از انتقال کیستور به Secret این دو مقدار literal حذف می‌شوند.
-            // نکته: وقتی Secret تعریف نشده، CI متغیر را خالی (نه غایب) می‌گذارد
-            // → باید takeIf باشد وگرنه رشتهٔ خالی جای fallback می‌نشیند.
             storePassword = System.getenv("KEYSTORE_STORE_PASSWORD")?.takeIf { it.isNotBlank() } ?: "BadkhanRelease2026"
             keyAlias = "badkhan"
             keyPassword = System.getenv("KEYSTORE_KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: "BadkhanRelease2026"
+        }
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
 
@@ -97,9 +67,7 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
         debug {
-            // امضای debug هم با کلید ثابت — تا APKهای CI همیشه قابل
-            // به‌روزرسانی روی هم باشند (حتی اگر روزی assembleDebug ساخته شود)
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName("debugConfig")
         }
     }
     compileOptions {
@@ -117,6 +85,14 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+    lint {
+        // تحلیل lintVital برای بیلد روی ماشین‌های کم‌رم (مثل سندباکس) سنگین است؛
+        // با -PskipLintVital=true غیرفعال می‌شود. بیلدهای معمولی (CI/Android Studio)
+        // همچنان lintVital کامل دارند.
+        if (providers.gradleProperty("skipLintVital").isPresent) {
+            checkReleaseBuilds = false
         }
     }
 }
@@ -153,8 +129,9 @@ dependencies {
 
     // نسخه ۱.۱۱.۵: وابستگی AdMob (play-services-ads) حذف شد — تبلیغات کامل از برنامه برداشته شدند
 
-    // خرید درون‌برنامه‌ای (عضویت ویژه — Google Play)
+    // خرید درون‌برنامه‌ای (عضویت ویژه — Google Play و کافه‌بازار)
     implementation(libs.billing.ktx)
+    implementation(libs.poolakey)
 
     // نسخهٔ ۱.۱۱.۳۰ — تأیید امضای Ed25519 خوراک (فقط کلید عمومی در اپ است)
     implementation("com.google.crypto.tink:tink-android:1.16.0")

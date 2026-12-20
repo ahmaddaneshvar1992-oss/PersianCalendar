@@ -1,7 +1,7 @@
 package ir.persiancalendar.app.ui.calendar
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,10 +29,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +41,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,30 +50,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import ir.persiancalendar.app.R
 import ir.persiancalendar.app.core.calendar.PersianText
 
 /**
- * انتخابگر سریع سال و ماه — نسخهٔ ۱.۱۱.۳۹ (کار ۱)
- *
- * ضربه روی کارت سربرگ («<ماه> <سال>») این bottom sheet را باز می‌کند:
- *  - بالا: فلش سال قبل/بعد + لمس عدد سال برای تایپ مستقیم یا انتخاب از فهرست
- *  - دکمهٔ «امروز»: برگشت به ماه و سال جاری
- *  - پایین: شبکهٔ ۳×۴ ماه‌های شمسی (فروردین تا اسفند)
- * ماه جاری هایلایت است، ماه واقعی «امروز» نشانگر کوچک دارد و انتخاب یک ماه،
- * sheet را می‌بندد و با انیمیشن کوتاه Pager به همان ماه می‌رود.
- * بازهٔ سال‌ها از موتور تقویم می‌آید (MonthYearPickerLogic) و بیرون از آن
- * غیرفعال است؛ ورودی تایپی نامعتبر کرش نمی‌کند (فقط پیام خطا).
+ * انتخابگر سریع سال و ماه
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,7 +89,6 @@ fun MonthYearPickerSheet(
 
     fun digits(s: String): String = if (persianDigits) PersianText.toPersianDigits(s) else s
 
-    // وقتی فهرست سال‌ها باز می‌شود، روی سال انتخاب‌شده بنشیند
     LaunchedEffect(typing, sheetYear) {
         if (!typing) {
             val idx = (sheetYear - MonthYearPickerLogic.MIN_YEAR).coerceAtLeast(0)
@@ -105,7 +99,7 @@ fun MonthYearPickerSheet(
     fun submitTypedYear() {
         val parsed = MonthYearPickerLogic.parseYearInput(yearInput)
         if (parsed == null || !MonthYearPickerLogic.isYearInRange(parsed)) {
-            inputError = true // بدون کرش — فقط خطا
+            inputError = true
         } else {
             inputError = false
             sheetYear = parsed
@@ -116,73 +110,101 @@ fun MonthYearPickerSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
         ) {
             // ---------- انتخاب سال ----------
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = { if (MonthYearPickerLogic.canGoToPrevYear(sheetYear)) sheetYear -= 1 },
-                    enabled = MonthYearPickerLogic.canGoToPrevYear(sheetYear)
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = stringResource(R.string.picker_prev_year),
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(
-                            onClickLabel = stringResource(R.string.picker_type_year_hint),
-                            role = Role.Button
+                    IconButton(
+                        onClick = { if (MonthYearPickerLogic.canGoToPrevYear(sheetYear)) sheetYear -= 1 },
+                        enabled = MonthYearPickerLogic.canGoToPrevYear(sheetYear),
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.picker_prev_year),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(
+                                onClickLabel = stringResource(R.string.picker_type_year_hint),
+                                role = Role.Button
+                            ) {
+                                typing = !typing
+                                yearInput = ""
+                                inputError = false
+                            }
+                            .padding(vertical = 4.dp)
+                            .testTag("picker_year_toggle"),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
-                            typing = true
-                            yearInput = ""
-                            inputError = false
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = digits(sheetYear.toString()),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.semantics {
-                            contentDescription = yearCd
+                            Text(
+                                text = digits(sheetYear.toString()),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.semantics { contentDescription = yearCd }
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.Filled.Edit,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                                modifier = Modifier.size(15.dp)
+                            )
                         }
-                    )
-                    Text(
-                        text = stringResource(R.string.picker_year_list_title),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(
-                    onClick = { if (MonthYearPickerLogic.canGoToNextYear(sheetYear)) sheetYear += 1 },
-                    enabled = MonthYearPickerLogic.canGoToNextYear(sheetYear)
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = stringResource(R.string.picker_next_year),
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
+                        Text(
+                            text = stringResource(R.string.picker_year_list_title),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = { if (MonthYearPickerLogic.canGoToNextYear(sheetYear)) sheetYear += 1 },
+                        enabled = MonthYearPickerLogic.canGoToNextYear(sheetYear),
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = stringResource(R.string.picker_next_year),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
 
             if (typing) {
-                // ---------- تایپ مستقیم سال ----------
                 OutlinedTextField(
                     value = yearInput,
                     onValueChange = { raw ->
-                        // فقط ارقام (فارسی/عربی/لاتین) نگه داشته می‌شود
                         val filtered = raw.filter {
                             it in '۰'..'۹' || it in '٠'..'٩' || it in '0'..'9'
                         }
@@ -191,6 +213,7 @@ fun MonthYearPickerSheet(
                     },
                     isError = inputError,
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     textStyle = MaterialTheme.typography.titleLarge.copy(
                         textAlign = TextAlign.Center
                     ),
@@ -216,7 +239,6 @@ fun MonthYearPickerSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
             } else {
-                // ---------- فهرست سال‌ها (کشویی افقی) ----------
                 LazyRow(
                     state = listState,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -227,7 +249,12 @@ fun MonthYearPickerSheet(
                         FilterChip(
                             selected = y == sheetYear,
                             onClick = { sheetYear = y },
-                            label = { Text(digits(y.toString())) }
+                            label = {
+                                Text(
+                                    digits(y.toString()),
+                                    fontWeight = if (y == sheetYear) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
                         )
                     }
                 }
@@ -235,14 +262,14 @@ fun MonthYearPickerSheet(
 
             Spacer(Modifier.height(10.dp))
 
-            // ---------- دکمهٔ «امروز» ----------
             Row(modifier = Modifier.fillMaxWidth()) {
                 FilledTonalButton(
                     onClick = { onPick(todayJy, todayJm) },
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.semantics {
-                        role = Role.Button
-                    }
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .testTag("picker_today_button")
+                        .semantics { role = Role.Button }
                 ) {
                     Icon(
                         Icons.Filled.Today,
@@ -254,15 +281,14 @@ fun MonthYearPickerSheet(
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
 
-            // ---------- شبکهٔ ۳×۴ ماه‌ها ----------
             Text(
                 text = stringResource(R.string.picker_months_title),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (row in 0 until 4) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -283,13 +309,16 @@ fun MonthYearPickerSheet(
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = if (isViewMonth) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                                border = if (isViewMonth) androidx.compose.foundation.BorderStroke(
-                                    2.dp, MaterialTheme.colorScheme.primary
-                                ) else null,
+                                else MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(
+                                    width = if (isViewMonth) 2.dp else 1.dp,
+                                    color = if (isViewMonth) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                ),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 56.dp)
+                                    .clip(RoundedCornerShape(16.dp))
                                     .clickable(role = Role.Button) { onPick(sheetYear, m) }
                                     .semantics { contentDescription = cd }
                             ) {
@@ -303,6 +332,7 @@ fun MonthYearPickerSheet(
                                     Text(
                                         text = monthName,
                                         style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = if (isViewMonth || isTodayMonth) FontWeight.Bold else FontWeight.Medium,
                                         color = if (isViewMonth) MaterialTheme.colorScheme.onPrimaryContainer
                                         else MaterialTheme.colorScheme.onSurface
                                     )

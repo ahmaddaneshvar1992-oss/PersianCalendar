@@ -29,5 +29,9 @@ data class EventEntity(
     val repeatType: Int = 0,
     /** اندیس رنگ (۰ تا ۵) */
     val colorIndex: Int = 0,
+    /** دسته‌بندی رویداد (اندیس EventCategory) */
+    val category: Int = 0,
+    /** نمایش شمارش معکوس این رویداد در صفحه اصلی تقویم */
+    val isPinned: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )

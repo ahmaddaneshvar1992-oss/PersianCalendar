@@ -23,6 +23,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
+import android.graphics.Color as AndroidColor
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
+import ir.persiancalendar.app.data.prefs.ThemeMode
 import ir.persiancalendar.app.di.AppContainer
 import ir.persiancalendar.app.notifications.NotificationHelper
 import ir.persiancalendar.app.notifications.OngoingDateNotifier
@@ -33,13 +38,6 @@ import kotlinx.coroutines.flow.first
 
 /**
  * اکتیویتی اصلی — کل اپلیکیشن با Jetpack Compose و راست‌به‌چپ کامل.
- *
- * نسخه ۱.۳: پشتیبانی از باز شدن مستقیم روی تب مشخص از دکمه‌های
- * «اعلان همیشگی تاریخ» (لیست اعلان‌ها / تنظیم یادآورها) با extra «open_tab».
- * نسخه ۱.۱۱: تب یادآورها (۴).
- * نسخه ۱.۱۱.۴: ویزارد راه‌اندازی اولیه ۵ گامی (افق، تاریخ/زمان، اذان‌ها، اعلان‌ها، حساب)
- * قبل از ورود به برنامه نمایش داده می‌شود؛ درخواست مجوز اعلان از onStart حذف و
- * به گام چهارم ویزارد منتقل شد.
  */
 class MainActivity : ComponentActivity() {
 
@@ -49,17 +47,9 @@ class MainActivity : ComponentActivity() {
     /** باز شدن برنامه روی پنل اطلاعیه‌ها — لمس اعلان اطلاعیه (نسخه ۱.۱۱.۱۶) */
     private val openAnnouncements = mutableStateOf(false)
 
-    /**
-     * نسخه ۱.۱۱.۱۱ (گزارش کاربر: «اعلان‌ها فعال نیست») — اگر کاربر آنبوردینگ را قبلاً کامل
-     * کرده باشد اما مجوز اعلان هنوز داده نشده باشد (مثلاً ارتقا از نسخه‌های قدیمی یا رد شدن
-     * در گام چهارم)، بلافاصله پس از اجرا یک بار سیستم همان دیالوگ مجوز اعلان را نشان می‌دهد.
-     * اگر کاربر «دیگر نپرس» زده باشد، سیستم بی‌صدا رد می‌کند و آزاردهنده نیست.
-     */
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        // نسخه ۱.۱۱.۱۲: در صورت رد شدن، کاربر با پیام روشن راهنمایی می‌شود
-        // (برای کاربران ارتقایی که راه‌اندازی اولیه را قبلاً کامل کرده‌اند)
         if (!granted) Toast.makeText(
             this,
             "اعلان‌ها فعال نیست — یادآورها، اذان و اعلان تاریخ نمی‌رسند؛ " +
@@ -76,12 +66,10 @@ class MainActivity : ComponentActivity() {
             intent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_ANNOUNCEMENTS, false) ?: false
 
         val settingsRepo = AppContainer.settingsRepo(this)
-        // خواندن اولیه همگام برای جلوگیری از فلش ویزارد در هر اجرای مجدد
         val initialSettings = runCatching {
             kotlinx.coroutines.runBlocking { settingsRepo.settings.first() }
         }.getOrDefault(ir.persiancalendar.app.data.prefs.AppSettings())
 
-        // ---------- درخواست یک‌باره مجوز اعلان برای کاربران ارتقایی (نسخه ۱.۱۱.۱۱) ----------
         if (initialSettings.onboardingDone &&
             Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -94,6 +82,25 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val settings by settingsRepo.settings.collectAsState(initial = initialSettings)
+            val isDark = when (settings.themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            SideEffect {
+                enableEdgeToEdge(
+                    statusBarStyle = if (isDark) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (isDark) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
+                )
+            }
 
             PersianCalendarTheme(themeMode = settings.themeMode, accent = settings.accent) {
                 // راست‌به‌چپ برای همه صفحه‌ها

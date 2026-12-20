@@ -261,6 +261,30 @@ object AdsFeedPolicy {
             .take(max.coerceAtLeast(0))
             .toList()
 
+    /** حداکثر کاشی تبلیغی در یک ردیف از صفحه اصلی */
+    const val MAX_TILES_IN_ROW = 2
+
+    /**
+     * سقف نمایش در صفحه اصلی تقویم:
+     * در هر لحظه حداکثر ۱ بنر تمام‌عرض **یا** ۱ ردیف کاشی کوچک (حداکثر ۲ کاشی)
+     * بر اساس بالاترین اولویت (اولین آیتم لیست مرتب‌شده) انتخاب می‌شود تا صفحه شلوغ نشود.
+     */
+    fun <T> limitHomeDisplay(
+        items: List<T>,
+        typeOf: (T) -> String,
+        maxTilesInRow: Int = MAX_TILES_IN_ROW
+    ): List<T> {
+        if (items.isEmpty()) return emptyList()
+        return when (typeOf(items.first())) {
+            TYPE_BANNER -> listOf(items.first())
+            TYPE_TILE -> items.asSequence()
+                .filter { typeOf(it) == TYPE_TILE }
+                .take(maxTilesInRow.coerceAtLeast(1))
+                .toList()
+            else -> items.take(1)
+        }
+    }
+
     // ---------- اعتبارسنجی امن URL (الزام الزامی کاربر: فقط https) ----------
 
     /**

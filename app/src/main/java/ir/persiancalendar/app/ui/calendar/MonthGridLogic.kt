@@ -125,7 +125,9 @@ object MonthGridLogic {
         isSelected: Boolean,
         eventCount: Int,
         gregorianLabel: String? = null,
-        hijriLabel: String? = null
+        hijriLabel: String? = null,
+        isQamarDarAqrab: Boolean = false,
+        isAyyamAlBidh: Boolean = false
     ): String {
         val fa = PersianText.toPersianDigits(day.toString())
         val parts = mutableListOf(monthName, fa, weekdayName)
@@ -135,6 +137,8 @@ object MonthGridLogic {
         if (isHoliday) parts.add("تعطیل رسمی")
         if (isToday) parts.add("امروز")
         if (isSelected && !isToday) parts.add("روز انتخاب‌شده")
+        if (isAyyamAlBidh) parts.add("ایام‌البیض")
+        if (isQamarDarAqrab) parts.add("قمر در عقرب")
         if (!gregorianLabel.isNullOrBlank()) parts.add("میلادی $gregorianLabel")
         if (!hijriLabel.isNullOrBlank()) parts.add("قمری $hijriLabel")
         parts.add(

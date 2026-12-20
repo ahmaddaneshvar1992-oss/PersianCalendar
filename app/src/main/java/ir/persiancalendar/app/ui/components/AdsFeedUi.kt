@@ -79,8 +79,10 @@ import kotlinx.coroutines.withContext
 fun AdsFeedSection(
     modifier: Modifier = Modifier,
     refreshKey: Int = 0,
+    isAdFree: Boolean = false,
     onOpenInternal: (String) -> Unit = {}
 ) {
+    if (isAdFree) return
     val context = LocalContext.current
     val items = remember(refreshKey) {
         // نسخهٔ ۱.۱۱.۵۳ — سازگاری اندروید ۷/۸ (API ۲۴–۲۷): فیلد longVersionCode
@@ -93,7 +95,8 @@ fun AdsFeedSection(
                 context.packageManager.getPackageInfo(context.packageName, 0)
             ).toInt()
         }.getOrDefault(0)
-        AdsFeed.loadDisplay(context, System.currentTimeMillis(), versionCode)
+        val eligible = AdsFeed.loadDisplay(context, System.currentTimeMillis(), versionCode)
+        AdsFeedPolicy.limitHomeDisplay(eligible, typeOf = { it.type })
     }
     val tiles = items.filter { it.type == AdsFeedPolicy.TYPE_TILE }
     val banners = items.filter { it.type == AdsFeedPolicy.TYPE_BANNER }

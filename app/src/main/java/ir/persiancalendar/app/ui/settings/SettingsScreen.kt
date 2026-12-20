@@ -1,25 +1,67 @@
 package ir.persiancalendar.app.ui.settings
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,35 +73,68 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ir.persiancalendar.app.R
+import ir.persiancalendar.app.core.calendar.CalendarConverter
+import ir.persiancalendar.app.core.calendar.PersianText
+import ir.persiancalendar.app.core.prayer.Cities
+import ir.persiancalendar.app.core.prayer.PrayerMethod
+import ir.persiancalendar.app.core.prayer.PrayerTimesCalculator
 import ir.persiancalendar.app.data.backup.BackupManager
 import ir.persiancalendar.app.data.prefs.AccentPalette
 import ir.persiancalendar.app.data.prefs.AppSettings
 import ir.persiancalendar.app.data.prefs.ThemeMode
 import ir.persiancalendar.app.di.AppContainer
 import ir.persiancalendar.app.notifications.AlarmScheduler
+import ir.persiancalendar.app.notifications.OngoingDateNotifier
+import ir.persiancalendar.app.ui.calendar.formatHour
+import ir.persiancalendar.app.ui.components.MosqueSilhouetteCanvas
+import ir.persiancalendar.app.ui.components.RemoveAdsDialog
 import ir.persiancalendar.app.ui.components.SectionCard
-import ir.persiancalendar.app.ui.shareApp
+import ir.persiancalendar.app.ui.components.SimpleDropdown
 import ir.persiancalendar.app.ui.components.rememberFileWriters
-import ir.persiancalendar.app.ui.theme.EventDotColors
+import ir.persiancalendar.app.ui.dev.DevGate
+import ir.persiancalendar.app.ui.shareApp
+import ir.persiancalendar.app.ui.theme.EmeraldNightBg
+import ir.persiancalendar.app.ui.theme.NavyNightBg
+import ir.persiancalendar.app.ui.theme.PersianGoldBright
+import ir.persiancalendar.app.ui.theme.PersianGoldOnPrimary
+import ir.persiancalendar.app.ui.theme.persianGoldColor
+import ir.persiancalendar.app.widget.CalendarWidgetProvider
+import ir.persiancalendar.app.widget.WeatherWidgetProvider
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
- * صفحه تنظیمات: حساب کاربری، تم، رنگ، ارقام، بکاپ محلی و درباره.
+ * صفحه تنظیمات مطابق تصویر مرجع ۳:
+ * کنترل سه‌حالته تم، پالت شب ایرانی، روش محاسبه اذان، اعلان همیشگی،
+ * پیش‌نمایش زنده ویجت‌های صفحه اصلی و امکانات بکاپ و حساب کاربری.
  */
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
     onOpenAccount: () -> Unit,
     onDevPanel: () -> Unit,
-    onOpenSupport: () -> Unit = {}
+    onOpenSupport: () -> Unit = {},
+    onOpenAssistant: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = AppContainer.settingsRepo(context)
+    var showChangelog by remember { mutableStateOf(false) }
+    var showHomeLayoutSheet by remember { mutableStateOf(false) }
+    val gold = persianGoldColor()
 
     val (exportFile, importFile) = rememberFileWriters(
         onExport = { uri ->
@@ -99,425 +174,572 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(12.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // ---------- حساب کاربری ----------
-        val accountRepo = AppContainer.accountRepo(context)
-        val accountUser by accountRepo.sessionUser().collectAsState(initial = null)
-        val isPremium by accountRepo.isPremium.collectAsState(initial = false)
-        SectionCard {
-            Row(
-                modifier = Modifier
-                    .padding(14.dp)
-                    .clickable { onOpenAccount() },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("حساب کاربری و عضویت ویژه", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        when {
-                            isPremium -> "عضو ویژه — سپاس از حمایت شما"
-                            accountUser != null -> accountUser?.name ?: ""
-                            else -> "ثبت‌نام کاربر جدید / ورود"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text("›", style = MaterialTheme.typography.titleLarge)
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // ---------- اشتراک‌گذاری برنامه و پشتیبانی — نسخهٔ ۱.۱۱.۵۰ ----------
-        // با حذف منوی سه‌نقطه از نوار بالا (درخواست کاربر: «تنظیمات پایین
-        // دارم»)، این دو مقصدِ فقط‌همان‌جا به تنظیمات منتقل شدند تا از دست نروند.
-        SectionCard {
-            Row(
-                modifier = Modifier
-                    .padding(14.dp)
-                    .clickable { shareApp(context) },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("اشتراک‌گذاری برنامه", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "معرفی بادخزان به دوستان",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text("›", style = MaterialTheme.typography.titleLarge)
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        SectionCard {
-            Row(
-                modifier = Modifier
-                    .padding(14.dp)
-                    .clickable { onOpenSupport() },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("پشتیبانی", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "ارسال پیام و ایمیل به مدیر",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text("›", style = MaterialTheme.typography.titleLarge)
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // ---------- اعلان همیشگی تاریخ (نسخهٔ ۱.۳) ----------
-        val settingsRepo = AppContainer.settingsRepo(context)
+        // ---------- ۱. کارت تنظیمات اصلی (مطابق تصویر مرجع ۳) ----------
         SectionCard {
             Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("اعلان همیشگی تاریخ", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "نمایش دائمی تاریخ امروز در نوار وضعیت، با دکمه‌های سریع رویدادها و یادآورها",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = settings.ongoingDateNotif,
-                        onCheckedChange = { v ->
-                            scope.launch {
-                                settingsRepo.setOngoingDateNotif(v)
-                                if (v) {
-                                    ir.persiancalendar.app.notifications.OngoingDateNotifier.update(context)
-                                } else {
-                                    ir.persiancalendar.app.notifications.OngoingDateNotifier.cancel(context)
-                                }
-                            }
-                        }
+                    Icon(
+                        Icons.Filled.Settings,
+                        contentDescription = null,
+                        tint = gold,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "تنظیمات",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
                     )
                 }
-                // ---------- سبک آیکون نوار وضعیت — نسخهٔ ۱.۱۱.۵۲ (درخواست کاربر:
-                // «سبک آیکون نوار وضعیت همیشه روی ساده باشه و گزینه‌ها رو پاک کن») —
-                // از این نسخه همیشه سبک «ساده» (فقط عدد) است؛ گزینهٔ «دایرهٔ درشت»
-                // و کارت تنظیمات آن حذف شد (قابل تنظیم نبودن = بدون گیج‌کنندگی).
-            }
-        }
 
-        Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                Spacer(Modifier.height(12.dp))
 
-        // ---------- تم ----------
-        SectionCard {
-            Column(Modifier.padding(14.dp)) {
-                Text("تم اپلیکیشن", style = MaterialTheme.typography.titleMedium)
+                // انتخاب سه‌گانه تم (تیره / پیش‌فرض سیستم / روشن) مطابق تصویر مرجع ۳
+                Text(
+                    "تم (ظاهر برنامه)",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium
+                )
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThemeMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = settings.themeMode == mode,
-                            onClick = { scope.launch { repo.setThemeMode(mode) } },
-                            label = { Text(mode.label) }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ThemePillOption(
+                            label = "تیره",
+                            icon = Icons.Filled.DarkMode,
+                            selected = settings.themeMode == ThemeMode.DARK,
+                            modifier = Modifier.weight(1f),
+                            onClick = { scope.launch { repo.setThemeMode(ThemeMode.DARK) } }
+                        )
+                        ThemePillOption(
+                            label = "سیستم",
+                            icon = Icons.Filled.NightsStay,
+                            selected = settings.themeMode == ThemeMode.SYSTEM,
+                            modifier = Modifier.weight(1f),
+                            onClick = { scope.launch { repo.setThemeMode(ThemeMode.SYSTEM) } }
+                        )
+                        ThemePillOption(
+                            label = "روشن",
+                            icon = Icons.Filled.WbSunny,
+                            selected = settings.themeMode == ThemeMode.LIGHT,
+                            isLightHighlight = true,
+                            modifier = Modifier.weight(1f),
+                            onClick = { scope.launch { repo.setThemeMode(ThemeMode.LIGHT) } }
                         )
                     }
                 }
+
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 Spacer(Modifier.height(12.dp))
-                Text("رنگ اصلی", style = MaterialTheme.typography.titleMedium)
+
+                // انتخاب پالت رنگی (سرمه‌ای‌طلا / زمرد‌طلا / فیروزه‌ای‌طلا / لاجوردی‌طلا)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Palette,
+                        contentDescription = null,
+                        tint = gold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "پالت رنگ شب",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AccentPalette.entries.forEachIndexed { idx, palette ->
-                        val color = EventDotColors[idx % EventDotColors.size]
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AccentPalette.entries.forEach { palette ->
+                        val baseColor = when (palette) {
+                            AccentPalette.BLUE -> NavyNightBg
+                            AccentPalette.GREEN -> EmeraldNightBg
+                            AccentPalette.TEAL -> Color(0xFF092A33)
+                            AccentPalette.PURPLE -> Color(0xFF1A1940)
+                        }
                         val selected = settings.accent == palette
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .background(color, CircleShape)
-                                .clickable { scope.launch { repo.setAccent(palette) } },
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable { scope.launch { repo.setAccent(palette) } }
+                                .testTag("accent_swatch_${palette.name.lowercase()}"),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (selected) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .background(MaterialTheme.colorScheme.surface, CircleShape)
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .background(baseColor, CircleShape)
+                                    .border(
+                                        width = if (selected) 2.5.dp else 1.2.dp,
+                                        color = if (selected) gold else gold.copy(alpha = 0.45f),
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (selected) {
+                                    Icon(
+                                        Icons.Filled.Check,
+                                        contentDescription = palette.label,
+                                        tint = gold,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    Text(
-                        AccentPalette.entries
-                            .firstOrNull { it == settings.accent }?.label ?: "",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.CenterVertically)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = gold.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, gold.copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            AccentPalette.entries.firstOrNull { it == settings.accent }?.label ?: "",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = gold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
                 }
-            }
-        }
 
-        Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Spacer(Modifier.height(12.dp))
 
-        // ---------- نمایش ----------
-        SectionCard {
-            Column(Modifier.padding(14.dp)) {
-                Text("نمایش", style = MaterialTheme.typography.titleMedium)
+                // روش محاسبه اذان مستقیم داخل تنظیمات (مطابق تصویر مرجع ۳)
+                Text(
+                    "روش محاسبه اذان",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    "برای نمایش دقیق اوقات شرعی و اذان‌ها",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("ارقام فارسی", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "نمایش اعداد با ارقام فارسی",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                SimpleDropdown(
+                    modifier = Modifier.fillMaxWidth(),
+                    label = "روش محاسبه",
+                    items = PrayerMethod.entries.map { it.label },
+                    selectedIndex = PrayerMethod.entries.indexOf(settings.prayerMethod),
+                    onSelected = { idx ->
+                        scope.launch { repo.setPrayerMethod(PrayerMethod.entries[idx]) }
                     }
-                    Switch(
-                        checked = settings.persianDigits,
-                        onCheckedChange = { scope.launch { repo.setPersianDigits(it) } }
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("نمایش تاریخ قمری", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "در صفحه جزئیات روز نشان داده شود",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = settings.showHijri,
-                        onCheckedChange = { scope.launch { repo.setShowHijri(it) } }
-                    )
-                }
-                // ---------- نمای ماهانهٔ بهبودیافته — نسخهٔ ۱.۱۱.۳۹ ----------
-                // هر سوئیچ فوری اعمال می‌شود (جریان DataStore → بازسازی خودکار)
-                // و بعد از بستن اپ هم ماندگار است.
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(ir.persiancalendar.app.R.string.month_cell_show_gregorian_title),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Text(
-                            stringResource(ir.persiancalendar.app.R.string.month_cell_show_gregorian_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = settings.showGregorianInCells,
-                        onCheckedChange = { scope.launch { repo.setShowGregorianInCells(it) } }
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(ir.persiancalendar.app.R.string.month_cell_show_hijri_title),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Text(
-                            stringResource(ir.persiancalendar.app.R.string.month_cell_show_hijri_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = settings.showHijriInCells,
-                        onCheckedChange = { scope.launch { repo.setShowHijriInCells(it) } }
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(ir.persiancalendar.app.R.string.month_cell_show_week_number_title),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Text(
-                            stringResource(ir.persiancalendar.app.R.string.month_cell_show_week_number_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = settings.showWeekNumber,
-                        onCheckedChange = { scope.launch { repo.setShowWeekNumber(it) } }
-                    )
-                }
-                // ---------- حالت تراکم — نسخهٔ ۱.۱۱.۴۰ (کار ۵) ----------
-                // رنگ پس‌زمینهٔ هر روز بر اساس تعداد رویدادها (۴ سطح)؛
-                // فوری اعمال می‌شود و ماندگار است.
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(ir.persiancalendar.app.R.string.month_density_title),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Text(
-                            stringResource(ir.persiancalendar.app.R.string.month_density_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = settings.densityMode,
-                        onCheckedChange = { scope.launch { repo.setDensityMode(it) } }
-                    )
-                }
-                // ---------- شروع هفته — نسخهٔ ۱.۱۱.۴۰ (کار ۴) ----------
-                // نوار نمای هفتگی از این روز شروع می‌شود (شنبه پیش‌فرض / یکشنبه)
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(ir.persiancalendar.app.R.string.week_start_title),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = settings.weekStartSaturday,
-                                onClick = { scope.launch { repo.setWeekStartSaturday(true) } },
-                                label = {
-                                    Text(stringResource(ir.persiancalendar.app.R.string.week_start_saturday))
-                                }
-                            )
-                            FilterChip(
-                                selected = !settings.weekStartSaturday,
-                                onClick = { scope.launch { repo.setWeekStartSaturday(false) } },
-                                label = {
-                                    Text(stringResource(ir.persiancalendar.app.R.string.week_start_sunday))
-                                }
-                            )
+                )
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Spacer(Modifier.height(4.dp))
+
+                // اعلان همیشگی تاریخ
+                SettingsSwitchRow(
+                    title = "اعلان همیشگی تاریخ",
+                    subtitle = "نمایش دائمی تاریخ امروز در نوار وضعیت با دکمه‌های سریع",
+                    checked = settings.ongoingDateNotif,
+                    onCheckedChange = { v ->
+                        scope.launch {
+                            repo.setOngoingDateNotif(v)
+                            if (v) OngoingDateNotifier.update(context)
+                            else OngoingDateNotifier.cancel(context)
                         }
                     }
-                }
-                // ---------- ذکر روزهای هفته — نسخهٔ ۱.۱۱.۴۱ (درخواست کاربر) ----------
-                // کارت «ذکر امروز» در صفحه اصلی + بخش «ذکر روز» در پنل جزئیات؛
-                // فوری اعمال می‌شود و ماندگار است (پیش‌فرض: روشن).
-                Spacer(Modifier.height(6.dp))
+                )
+            }
+        }
+
+        // ---------- ۲. بخش پیش‌نمایش ویجت‌های صفحه اصلی (مطابق تصویر مرجع ۳) ----------
+        WidgetsPreviewSection(
+            settings = settings,
+            context = context,
+            gold = gold
+        )
+
+        // ---------- ۳. حساب کاربری، اشتراک‌گذاری و پشتیبانی ----------
+        val accountRepo = AppContainer.accountRepo(context)
+        val accountUser by accountRepo.sessionUser().collectAsState(initial = null)
+        val isPremium by accountRepo.isPremium.collectAsState(initial = false)
+        val premiumSource by accountRepo.devicePremiumSource.collectAsState(initial = "")
+        var showRemoveAdsDialog by remember { mutableStateOf(false) }
+
+        if (showRemoveAdsDialog) {
+            RemoveAdsDialog(
+                isPremium = isPremium,
+                premiumSource = premiumSource,
+                onDismiss = { showRemoveAdsDialog = false }
+            )
+        }
+
+        SectionCard {
+            Column {
+                SettingsNavRow(
+                    icon = Icons.Filled.WorkspacePremium,
+                    title = stringResource(R.string.remove_ads_title),
+                    subtitle = if (isPremium) {
+                        stringResource(R.string.remove_ads_subtitle_active)
+                    } else {
+                        stringResource(R.string.remove_ads_subtitle_free)
+                    },
+                    modifier = Modifier.testTag("settings_remove_ads_row"),
+                    onClick = { showRemoveAdsDialog = true }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                SettingsNavRow(
+                    icon = Icons.Filled.Person,
+                    title = "حساب کاربری و عضویت ویژه",
+                    subtitle = when {
+                        isPremium -> "عضو ویژه — سپاس از حمایت شما"
+                        accountUser != null -> accountUser?.name ?: ""
+                        else -> "ثبت‌نام کاربر جدید / ورود"
+                    },
+                    modifier = Modifier.testTag("settings_account_row"),
+                    onClick = onOpenAccount
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                SettingsNavRow(
+                    icon = Icons.Filled.Share,
+                    title = "اشتراک‌گذاری برنامه",
+                    subtitle = "معرفی بادخزان به دوستان",
+                    modifier = Modifier.testTag("settings_share_row"),
+                    onClick = { shareApp(context) }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                SettingsNavRow(
+                    icon = Icons.Filled.SupportAgent,
+                    title = "پشتیبانی",
+                    subtitle = "ارسال پیام و ایمیل به مدیر",
+                    modifier = Modifier.testTag("settings_support_row"),
+                    onClick = onOpenSupport
+                )
+            }
+        }
+
+        // ---------- ۴. تنظیمات نمایش تقویم ----------
+        SectionCard {
+            Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Tune,
+                        contentDescription = null,
+                        tint = gold,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "نمایش تقویم",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+
+                SettingsSwitchRow(
+                    title = "ارقام فارسی",
+                    subtitle = "نمایش اعداد با ارقام فارسی",
+                    checked = settings.persianDigits,
+                    onCheckedChange = { scope.launch { repo.setPersianDigits(it) } }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                SettingsSwitchRow(
+                    title = "نمایش تاریخ قمری",
+                    subtitle = "در سرصفحه و جزئیات روز نشان داده شود",
+                    checked = settings.showHijri,
+                    onCheckedChange = { scope.launch { repo.setShowHijri(it) } }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.month_cell_show_gregorian_title),
+                    subtitle = stringResource(R.string.month_cell_show_gregorian_desc),
+                    checked = settings.showGregorianInCells,
+                    onCheckedChange = { scope.launch { repo.setShowGregorianInCells(it) } }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.month_cell_show_hijri_title),
+                    subtitle = stringResource(R.string.month_cell_show_hijri_desc),
+                    checked = settings.showHijriInCells,
+                    onCheckedChange = { scope.launch { repo.setShowHijriInCells(it) } }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.month_cell_show_week_number_title),
+                    subtitle = stringResource(R.string.month_cell_show_week_number_desc),
+                    checked = settings.showWeekNumber,
+                    onCheckedChange = { scope.launch { repo.setShowWeekNumber(it) } }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.month_density_title),
+                    subtitle = stringResource(R.string.month_density_desc),
+                    checked = settings.densityMode,
+                    onCheckedChange = { scope.launch { repo.setDensityMode(it) } }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                    Text(
+                        stringResource(R.string.week_start_title),
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = settings.weekStartSaturday,
+                            onClick = { scope.launch { repo.setWeekStartSaturday(true) } },
+                            label = { Text(stringResource(R.string.week_start_saturday)) }
+                        )
+                        FilterChip(
+                            selected = !settings.weekStartSaturday,
+                            onClick = { scope.launch { repo.setWeekStartSaturday(false) } },
+                            label = { Text(stringResource(R.string.week_start_sunday)) }
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.azkar_weekly_title),
+                    subtitle = stringResource(R.string.azkar_weekly_desc),
+                    checked = settings.showWeekdayAzkar,
+                    onCheckedChange = { scope.launch { repo.setShowWeekdayAzkar(it) } }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                SettingsSwitchRow(
+                    title = stringResource(R.string.birthday_visible_title),
+                    subtitle = stringResource(R.string.birthday_visible_desc),
+                    checked = settings.birthdayCardVisible,
+                    onCheckedChange = { scope.launch { repo.setBirthdayCardVisible(it) } }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                SettingsSwitchRow(
+                    title = "حالت ویژه روزه‌داری (امساک و افطار)",
+                    subtitle = "نمایش کارت شمارش معکوس امساک، اذان صبح و افطار در تقویم",
+                    checked = settings.fastingModeEnabled,
+                    onCheckedChange = { scope.launch { repo.setFastingModeEnabled(it) } }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                SettingsSwitchRow(
+                    title = "نشانگر ایام‌البیض و قمر در عقرب",
+                    subtitle = "نمایش نقاط ظریف روی روزهای ایام‌البیض و قمر در عقرب در جدول تقویم",
+                    checked = settings.showLunarCellBadges,
+                    onCheckedChange = { scope.launch { repo.setShowLunarCellBadges(it) } }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showHomeLayoutSheet = true }
+                        .padding(vertical = 10.dp)
+                        .testTag("settings_home_layout_row"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            stringResource(ir.persiancalendar.app.R.string.azkar_weekly_title),
-                            style = MaterialTheme.typography.bodyLarge
+                            "چیدمان کارت‌های صفحه اصلی",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
-                            stringResource(ir.persiancalendar.app.R.string.azkar_weekly_desc),
+                            "تغییر ترتیب و نمایش یا پنهان‌سازی کارت‌های صفحه تقویم",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(
-                        checked = settings.showWeekdayAzkar,
-                        onCheckedChange = { scope.launch { repo.setShowWeekdayAzkar(it) } }
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = null,
+                        tint = gold
                     )
                 }
             }
         }
 
-        Spacer(Modifier.height(10.dp))
-
-        // ---------- بکاپ ----------
+        // ---------- ۵. پشتیبان‌گیری محلی ----------
         SectionCard {
             Column(Modifier.padding(14.dp)) {
-                Text("پشتیبان‌گیری محلی", style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Backup,
+                        contentDescription = null,
+                        tint = gold,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "پشتیبان‌گیری محلی",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "رویدادها را در یک فایل ذخیره کنید و هر زمان روی گوشی دیگر بازیابی کنید (بدون نیاز به اینترنت)",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(8.dp))
-                Row {
-                    TextButton(onClick = {
-                        val d = LocalDate.now()
-                        exportFile("persian-calendar-backup-${d.year}-${d.monthValue}-${d.dayOfMonth}.json")
-                    }) { Text("خروجی فایل پشتیبان") }
-                    TextButton(onClick = { importFile() }) { Text("بازیابی از فایل") }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
+                        onClick = {
+                            val d = LocalDate.now()
+                            exportFile("persian-calendar-backup-${d.year}-${d.monthValue}-${d.dayOfMonth}.json")
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                    ) { Text("خروجی پشتیبان") }
+                    OutlinedButton(
+                        onClick = { importFile() },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                    ) { Text("بازیابی از فایل") }
                 }
             }
         }
 
-        Spacer(Modifier.height(10.dp))
-
-        // ---------- راه‌اندازی اولیه (نسخه ۱.۱۱.۴) ----------
+        // ---------- ۵.۵ دستیار هوشمند آفلاین ----------
         SectionCard {
             Column(Modifier.padding(14.dp)) {
-                Text("راه‌اندازی اولیه", style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        tint = gold,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "دستیار هوشمند آفلاین",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "پاسخ لحظه‌ای و بدون اینترنت به سوال‌های تبدیل تاریخ، اوقات شرعی، روزه‌داری، قمر در عقرب، تعطیلات، رویدادها و ثبت سریع رویداد.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                FilledTonalButton(
+                    onClick = onOpenAssistant,
+                    modifier = Modifier.testTag("settings_open_assistant_button")
+                ) {
+                    Icon(
+                        Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("باز کردن دستیار")
+                }
+            }
+        }
+
+        // ---------- ۶. راه‌اندازی اولیه ----------
+        SectionCard {
+            Column(Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.RestartAlt,
+                        contentDescription = null,
+                        tint = gold,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "راه‌اندازی اولیه",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "اگر می‌خواهید ۵ گام آغازین (شهر، تاریخ و زمان، اذان‌ها، اعلان‌ها، حساب) دوباره نمایش داده شود، دکمه زیر را بزنید.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(6.dp))
-                TextButton(onClick = {
-                    scope.launch { repo.setOnboardingDone(false) }
-                }) { Text("اجرای دوباره راه‌اندازی اولیه") }
+                Spacer(Modifier.height(8.dp))
+                TextButton(
+                    onClick = { scope.launch { repo.setOnboardingDone(false) } },
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) { Text("اجرای دوباره راه‌اندازی اولیه") }
             }
         }
 
-        Spacer(Modifier.height(10.dp))
-
-        // ---------- کارت تولد — نسخهٔ ۱.۱۱.۳۵ ----------
-        // (سوئیچ «نمایش تبلیغات» حذف شد: تبلیغات صفحه اصلی از این نسخه فقط با فید
-        // امضاشدهٔ مدیر کنترل می‌شود و کاربر راهی برای پنهان‌کردن ندارد — بدون ×)
+        // ---------- ۷. راهنمای باتری ----------
         var showBatteryGuide by remember { mutableStateOf(false) }
         SectionCard {
             Column(Modifier.padding(14.dp)) {
-                Text("امکانات صفحه اصلی", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(ir.persiancalendar.app.R.string.birthday_visible_title), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            stringResource(ir.persiancalendar.app.R.string.birthday_visible_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = settings.birthdayCardVisible,
-                        onCheckedChange = { scope.launch { repo.setBirthdayCardVisible(it) } }
+                    Icon(
+                        Icons.Filled.BatteryChargingFull,
+                        contentDescription = null,
+                        tint = gold,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "راهنمای باتری",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // ---------- راهنمای باتری — نسخهٔ ۱.۱۱.۳۴ (نکتهٔ کاربر: شیائومی/هواوی/سامسونگ برنامه‌های پس‌زمینه را می‌کشند) ----------
-        SectionCard {
-            Column(Modifier.padding(14.dp)) {
-                Text("راهنمای باتری", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "اگر یادآورها و اذان سر وقت نمی‌آیند، گوشی‌های شیائومی، هواوی و سامسونگ برنامه را در پس‌زمینه متوقف می‌کنند — راهنمای کوتاه را ببینید.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(6.dp))
-                Row {
-                    TextButton(onClick = { showBatteryGuide = true }) { Text("راهنمای گوشی‌ها") }
-                    TextButton(onClick = {
-                        // بدون مجوز — فقط باز کردن فهرست بهینه‌سازی باتری سیستم
-                        runCatching {
-                            context.startActivity(
-                                android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
-                    }) { Text("تنظیمات باتری") }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = { showBatteryGuide = true },
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) { Text("راهنمای گوشی‌ها") }
+                    TextButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        },
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) { Text("تنظیمات باتری") }
                 }
             }
         }
@@ -526,71 +748,625 @@ fun SettingsScreen(
             BatteryGuideDialog(onDismiss = { showBatteryGuide = false })
         }
 
-        Spacer(Modifier.height(10.dp))
-
-        // ---------- درباره ----------
-        // نسخهٔ ۱.۱۱.۲۵ (درخواست کاربر: «میخوام پنل مدیریت رو کسی جز من نبینه»):
-        // کارت «پنل مدیریت» حذف شد؛ ورود مخفی: ۵ لمس پشت‌سرهم (با فاصلهٔ کمتر از
-        // ۴ ثانیه) روی همین عنوان «درباره بادخزان» — هیچ اثری برای دیگران ندارد و
-        // بعد از آن هم صفحهٔ رمز پنل باز می‌شود.
+        // ---------- ۸. درباره بادخزان (با حفظ ۵ لمس مخفی پنل مدیر) ----------
         var devTaps by remember { mutableStateOf(0) }
         var devTapsAt by remember { mutableStateOf(0L) }
         SectionCard {
             Column(Modifier.padding(14.dp)) {
-                Text(
-                    "درباره بادخزان",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.clickable {
-                        val now = System.currentTimeMillis()
-                        devTaps = if (now - devTapsAt < 4_000L) devTaps + 1 else 1
-                        devTapsAt = now
-                        // نسخهٔ ۱.۱۱.۳۰: ورود مخفی فقط در فلاور admin (نسخهٔ مدیر) کار می‌کند؛
-                        // در نسخهٔ عمومی DevGate.enabled=false و ۵ لمس هیچ کاری نمی‌کند
-                        if (devTaps >= 5 && ir.persiancalendar.app.ui.dev.DevGate.enabled) {
-                            devTaps = 0
-                            onDevPanel()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            val now = System.currentTimeMillis()
+                            devTaps = if (now - devTapsAt < 4_000L) devTaps + 1 else 1
+                            devTapsAt = now
+                            if (devTaps >= 5 && DevGate.enabled) {
+                                devTaps = 0
+                                onDevPanel()
+                            }
                         }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.Info,
+                        contentDescription = null,
+                        tint = gold,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "درباره بادخزان",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        Text(
+                            "نسخه ۱.۱۱.۵۳",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
                     }
-                )
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "بادخزان (تقویم فارسی) — نسخه ۱.۱۱.۵۳ — پنج رفع باگ: ① سازگاری اندروید ۷ و ۸ (API ۲۴–۲۷) در نمایشگر تبلیغات فید: خواندن نسخهٔ برنامه با PackageInfoCompat.getLongVersionCode انجام می‌شود تا خواندن مستقیم longVersionCode (فقط از API ۲۸) روی گوشی‌های قدیمی خطا ندهد و بنرهای با حداقل نسخه هم درست نمایش داده شوند؛ ② بررسی مجوز اعلان پیش از ارسال (اندروید ۱۳+): در NotificationHelper و OngoingDateNotifier پیش از هر notify() مجوز POST_NOTIFICATIONS و روشن‌بودن اعلان‌ها چک می‌شود تا در نبود مجوز نه خطای سیستمی رخ دهد و نه هشدار لنت؛ ③ نرمال‌سازی امن ۲۴ ساعتهٔ ساعت/دقیقه در PrayerTimesCalculator و AlarmScheduler: «احتیاط یک دقیقهٔ» ظهر نزدیک نیمه‌شب می‌توانست مقدار را به ۲۴+ ببرد و LocalTime.of استثنای DateTimeException می‌داد و کل زمان‌بندی اذان را قطع می‌کرد — اکنون مازاد ۲۴ ساعت به روز تریگر منتقل می‌شود و خطای هر یک وقت، بقیه را نمی‌شکند؛ ④ رفع «باز نشدن دوبارهٔ اعلان‌های ناوبری»: در MainActivity و MainScreen پس از باز شدن تب یا پنل اطلاعیه‌ها از راه اعلان، وضعیت درخواست پاک می‌شود تا لمس دوبارهٔ اعلان وقتی برنامه باز است (onNewIntent با همان مقدار) هم درست کار کند و چرخش صفحه ناوبری تکراری نسازد؛ ⑤ رفع «دکمهٔ شناور (+) تکراری» در صفحهٔ رویدادها: Scaffold و دکمهٔ + تکراری داخل EventsScreen حذف شد (MainScreen خودش دکمهٔ سبز + سراسری را دارد)، اندیس رنگ رویداد در همهٔ صفحه‌ها با تابع امن eventDotColor خوانده می‌شود (اندیس منفی/خراب دیگر برنامه را نمی‌بندد) و بارگذاری تصویر در AdBanners و AdsFeedUi با remember و LaunchedEffect اصلاح شد — تصویر کهنهٔ بنر پیشین زیر بنر تازه نمی‌ماند و پس از خطای موقت شبکه یا ویرایش بنر، بارگذاری دوباره انجام می‌شود؛ (از نسخهٔ ۱.۱۱.۵۲:) سبک آیکون نوار وضعیت همیشه «ساده» (درخواست کاربر: «سبک آیکون نوار وضعیت همیشه روی ساده باشه و گزینه‌ها رو پاک کن»): کارت تنظیمات «سبک آیکون نوار وضعیت» با دو گزینهٔ «ساده (فقط عدد)» و «دایرهٔ درشت» حذف شد و آیکون عدد روز کنار ساعت گوشی همیشه به سبک ساده رسم می‌شود؛ رفع مشکل باز نشدن خودکار صفحهٔ اذان (گزارش کاربر: «وقتی اذان میگه نوفیکیش که باید اجرا بشه میگه نمایش در حالت تمام صفحه به تو پیش فرض فعال باشه من وقتی فعالش هم میکنم بازم اون نوفیکیش اذان بالا نمیاد»): ریشهٔ مشکل دو دسترسی متفاوت اندروید بود — اعلان اذان فقط می‌گفت «نمایش در حالت تمام‌صفحه را در تنظیمات برنامه روشن کنید» و کاربر همان سوییچ درون‌برنامه‌ای («نمایش تمام‌صفحه حتی در حین کار با گوشی») را روشن می‌کرد که جایگزین دسترسی سیستمِ «نمایش در حالت تمام‌صفحه» نیست؛ اکنون راهنمای اعلان اذان هوشمند است و دقیقاً دسترسیِ ناقص را نام می‌برد (دسترسی سیستم تمام‌صفحه برای باز شدن روی قفل، یا «نمایش روی برنامه‌های دیگر» برای باز شدن روی صفحهٔ روشن) و خود اعلان اذان دکمهٔ مستقیم تنظیماتِ همان دسترسی را دارد؛ همچنین «نمایش تمام‌صفحه حتی در حین کار با گوشی» به پیش‌فرض روشن تغییر کرد و ناسازگاری پیش‌فرض «باز شدن خودکار صفحهٔ اذان» (مدل روشن، ذخیره‌سازی خاموش) اصلاح شد؛ (از نسخه ۱.۱۱.۵۱:) پنل مدیریت تبلیغات پیشرفته‌تر (درخواست کاربر: «پنل مدیریت تبلیغات بنظرم تغییر بده و پیشرفتر و با امکانات بیشتری داشته باشه»): پنل به پنج تب تقسیم شد (تبلیغات/اطلاعیه‌ها/پشتیبانی/کاربران/امنیت)؛ فرم بنر حالا بج برچسبی، اولویت نمایش، مدت نمایش (حذف خودکار پس از ۳/۷/۱۴/۳۰ روز) و حداقل نسخهٔ برنامه دارد؛ «پیش‌نمایش زندهٔ بنر» با همان رندرکنندهٔ صفحهٔ اصلی پیش از ثبت نشان می‌دهد بنر چطور دیده می‌شود؛ بنرها قابل ویرایش و تکثیر شدند و شمارندهٔ لمس هر بنر روی دستگاه مدیر ثبت و نمایش داده می‌شود؛ انتشار فید تبلیغات پیش از اجرا خلاصهٔ وضعیت (تعداد فعال، بنر بدون تصویر، زمان‌دارها) را برای تأیید نشان می‌دهد؛ صندوق پشتیبانی فیلتر نوع پیام و دکمهٔ کپی راه تماس گرفت؛ (از نسخه ۱.۱۱.۵۰:) صفحهٔ اذان بالای همهٔ برنامه‌ها (درخواست کاربر: «میخوام بالای همه برنامه‌ها اجرا بشه»): هم‌زمان با شروع اذان، صفحهٔ اذان (مطابق طرح: برچسب اذانِ وعده، نوار اوقات، ذکر روز و دکمهٔ توقف) روی صفحهٔ روشن و بالای همهٔ برنامه‌ها باز می‌شود — روی قفل صفحه مثل قبل با Full-Screen Intent؛ برای نمایش روی برنامه‌های دیگر، دسترسی «نمایش روی برنامه‌های دیگر» لازم است که ردیف راهنما و دکمهٔ اعطای آن در کارت «صفحهٔ اذان» تنظیمات اوقات شرعی اضافه شد و بدون آن دسترسی رفتار قبلی (اعلان با دکمهٔ «باز کردن») می‌ماند؛ نوار پایین: آیتم «اوقات و قبله» به «قبله نما» تغییر کرد (اوقات شرعی از کارت اوقات پایین صفحهٔ تقویم، صفحهٔ اذان و مقصدهای داخلی در دسترس است)؛ منوی سه‌نقطهٔ نوار بالا حذف شد (درخواست کاربر: «تنظیمات پایین دارم») و «اشتراک‌گذاری برنامه» و «پشتیبانی» به تنظیمات منتقل شدند؛ (از نسخه ۱.۱۱.۴۹:) نوار ناوبری پایین صفحه (مطابق طرح کاربر): چهار بخش «تقویم»، «اوقات و قبله»، «یادآور و رویداد» و «تنظیمات» همیشه پایین صفحه‌اند — ضربهٔ دوباره روی «اوقات و قبله» و «یادآور و رویداد» بین دو صفحهٔ همان بخش می‌چرخد و منوی سه‌نقطه و میان‌برهای نوار بالا سر جای خود هستند؛ کارت «ذکر امروز» مثل عکس به پایین شبکهٔ تقویم منتقل شد (پیش از کارت‌های روز و تبلیغ‌ها)؛ (از نسخه ۱.۱۱.۴۸:) رفع اعلان تمام‌صفحهٔ اذان و سرریز ادیتور تولد: باز شدن خودکار صفحهٔ تمام‌صفحهٔ اذان حالا به‌صورت پیش‌فرض روشن است (توزیع برنامه از GitHub است و دغدغهٔ بازبینی گوگل‌پلی منتفی)؛ اگر دسترسی «نمایش در حالت تمام‌صفحه» روی اندروید ۱۴+ داده نشده باشد، خود اعلان اذان راهنمای روشن‌کردن دسترسی را نشان می‌دهد؛ در ادیتور تولد، منوی سالِ ۱۱۱ آیتمی محدودِ ارتفاع و اسکرول‌پذیر شد و جای شروعِ اسکرول نزدیک آیتم انتخابی است، محتوای دیالوگ با فونت درشت اسکرول می‌شود، و پارس سال تولد با بازهٔ ادیتور هم‌تراز شد (سال‌های ۱۲۹۰ تا ۱۵۰۰ — تولد ذخیره‌شده در بازِ بعدی دیگر از دست نمی‌رود). (از نسخه ۱.۱۱.۴۷:) رفع ولوم اذان (گزارش کاربر: «وقتی اذان میگه من ولوم صداشو کم میکنم صدای اذان کم نمیشه»): در حین پخش اذان، دکمه‌های ولوم در هر صفحه‌ای مستقیماً صدای اذان را کم و زیاد می‌کنند — تغییر ولوم رسانه، زنگ و اعلان به‌صورت متناسب روی استریم «هشدار» آینه می‌شود (AzanVolumePolicy در سرویس پخش)؛ (از نسخه ۱.۱۱.۴۶:) جداسازی مخزن خوراک از مخزن برنامه (درخواست کاربر): همهٔ خوراک‌ها (اطلاعیه‌ها، فید تبلیغات، پیکربندی) از مخزن اختصاصی تازه «PersianCalendar-feed» سرو می‌شوند؛ آن مخزن فقط feed و وورکفلوی امضا را دارد و کد امضا را از مخزن اصلی با commit SHA ثابت و sha256 می‌گیرد — پس توکنی که فقط به مخزن خوراک دسترسی دارد هرگز نمی‌تواند کد امضا را عوض کند؛ کلید خصوصی امضا فقط در Secret مخزن خوراک است و Secret و وورکفلو از مخزن اصلی حذف شدند؛ توکن پنل مدیر از این نسخه فقط باید به مخزن خوراک دسترسی داشته باشد (Contents + ActionsRW) — حتی اگر لو برود کاری در مخزن اصلی برنامه نمی‌تواند بکند؛ نسخه‌های قدیمی‌تر اپ به مخزن قبلی اشاره می‌کنند و پس از توقف انتشار آن‌جا به آخرین کش معتبر خود برمی‌گردند؛ (از ۱.۱۱.۴۵:) بازرسی امنیتی مرحلهٔ سوم (درخواست کاربر: «به‌عنوان مهندس ارشد امن‌تر کن»): ① توکن گیت‌هاب دیگر متن ساده نیست — با AES-256-GCM و کلید ۲۵۶ بیتیِ غیرقابل export در AndroidKeyStore رمز می‌شود و فقط «iv + ciphertext» ذخیره می‌شود؛ توکن متنی قدیمی هنگام نخستین ورود به پنل خودکار رمز و پاک می‌شود؛ UI فقط ۴ کاراکتر آخر توکن را می‌بیند («••••x7qf») و دکمهٔ تازهٔ «خروج و حذف توکن» بلاب را کامل پاک می‌کند؛ ② رمز پنل از مقایسهٔ متنی به هش PBKDF2WithHmacSHA256 با salt تصادفی ۱۶ بایتی و ۱۵۰٬۰۰۰ دور و مقایسهٔ زمان‌ثابت مهاجرت می‌کند (مهاجرت با همان ورود موفقِ اول انجام می‌شود و رمز فعلی عوض نمی‌شود)؛ پس از ۵ تلاش نادرست، ورود با قفل نمایی (۳۰ ثانیه، ۲ دقیقه، ۱۰ دقیقه، … تا سقف ۲۴ ساعت) بسته می‌شود و نشست باز بعد از ۵ دقیقه بی‌تعاملی یا پس‌زمینه‌رفتن اپ دوباره رمز می‌خواهد؛ ③ نسخهٔ مدیر حالا versionName «1.11.45-admin»، نام «بادخزان مدیر» و پس‌زمینهٔ آیکون متفاوت دارد و کدش همچنان فقط در فلاور admin کامپایل می‌شود (در APK کاربران هیچ اثری از کلیدهای رمز و توکن نیست — با تست خط ساخت قفل است)؛ هیچ ContentProvider/FileProvider در برنامه نیست و همهٔ گیرنده‌ها جز لانچر exported=false هستند (بازبینی مستندشده در مانیفست)؛ ④ زنجیرهٔ امضای خوراک fail-closed شد با تست واحد: فید بی‌امضا، امضای محتوای تغییریافته، امضای کلید اشتباه، امضای کوتاه‌تر/بلندتر از ۶۴ بایت، JSON ناقص و بازپخش فید قدیمی (sequence مساوی/کوچک‌تر) همگی رد می‌شوند و اپ به آخرین کش معتبر برمی‌گردد — اگر کش هم نباشد هیچ تبلیغی نمایش داده نمی‌شود؛ ⑤ تبلیغ‌ها پیش از نمایش سخت‌گیرانه‌تر سنجیده می‌شوند: مقصد لمس فقط https (intent:/javascript:/file:/content:/data: ممنوع)، تصویر فقط https یا data URI رستری با سقف ۵۰۰ کیلوبایت و سقف طول/تعداد، و پنجرهٔ زمانی با رواداری ±۵ دقیقهٔ ساعت دستگاه — تاریخ آشفته یعنی کل آیتم حذف می‌شود؛ (از ۱.۱۱.۴۴:) رفع چینش ماهانهٔ تقویم (گزارش کاربر: «امروز ۱۵ جمعه است اما در تقویم روی شنبه قرار دارد»): در بازآفرینی نمای ماهانه (۱.۱۱.۳۹) خانه‌های خالی ابتدای ماه از جای‌گذاری حذف شده بود و روز ۱ هر ماه همیشه زیر ستون شنبه می‌افتاد؛ در نتیجه همهٔ روزهای ماه چند ستون جابه‌جا دیده می‌شدند — هرچند رنگ قرمز جمعه‌ها، مناسبت‌ها و کارت «جمعه ۱۵ آبان» درست بود؛ اکنون روز ۱ هر ماه دقیقاً زیر ستون روز هفتهٔ واقعی‌اش می‌نشیند (آبان ۱۴۰۵: روز ۱ زیر «جمعه»، ۱۵ آبان زیر «جمعه» و ۳۰ آبان زیر «شنبه»)، ستون شمارهٔ هفته هم با همین چینش هم‌تراز است و درست‌بودن این نگاشت برای همهٔ ماه‌های سال‌های ۱۴۰۰ تا ۱۴۱۰ با تست خودکار در خط ساخت قفل شد؛ تقویم کوچک اوقات شرعی و ویجت صفحه اصلی از قبل درست بودند و تغییر نکردند؛ (از ۱.۱۱.۴۳:) رفع دو ایراد اذان (گزارش کاربر): ① اعلان تمام‌صفحهٔ اذان: در اندروید ۱۴ به بعد دسترسی «نمایش در حالت تمام‌صفحه» برای اپ‌های نصب‌شده از خارج از گوگل‌پلی پیش‌فرض خاموش است و دکمهٔ قبلی کاربر را به صفحهٔ تنظیمات اعلان می‌برد که آن کلید را ندارد؛ اکنون دکمهٔ «رفتن به تنظیمات نمایش تمام‌صفحه» در کارت تنظیمات صفحهٔ اذان، مستقیم صفحهٔ اختصاصی همان دسترسی را باز می‌کند، وضعیت دسترسی با برگشتن از تنظیمات بلافاصله تازه می‌شود و متن راهنما دقیق‌تر شد؛ ② ولوم اذان: صدای اذان روی استریم «هشدار» (مثل زنگ ساعت) پخش می‌شود و دکمه‌های ولوم گوشی به‌طور پیش‌فرض ولوم رسانه را کم می‌کردند؛ اکنون هنگام باز بودن صفحهٔ اذان، دکمه‌های ولوم گوشی مستقیم ولوم «هشدار» را کم و زیاد می‌کنند (با نمایش اسلایدر سیستم) و پیش‌نمایش اذان هم روی همان استریم پخش می‌شود تا رفتار یکسان باشد؛ خط راهنمای تازهٔ «ولوم اذان» هم به کارت تنظیمات صفحهٔ اذان اضافه شد؛ (از ۱.۱۱.۴۲:) رفع ایراد «ویرایش تاریخ تولد»: در دیالوگ ویرایش تاریخ تولدِ کارت «روز تولد شما»، چک‌باکس «بدون سال (فقط روز و ماه)» روی کادرهای سال/ماه/روز افتاده بود و عدد روز و حروف از کادرها بیرون می‌زدند؛ اکنون چک‌باکس در خط زیر کادرها می‌نشیند، کادر «روز» کوچک‌تر شد (درخواست کاربر) و کادر «سال» جای کافی برای چهار رقم دارد؛ متن‌های بلند هم به‌جای بیرون‌زدن از کادر با سه‌نقطه بریده می‌شوند؛ همین اصلاح در همهٔ پیکرهای تاریخ برنامه از جمله «انتخاب تاریخ تولد» راه‌اندازی اولیه هم اعمال شد؛ (از ۱.۱۱.۴۱:) قابلیت تازهٔ «ذکر روزهای هفته»: برای هر روز هفته یک ذکر ثابت (شنبه یا رب العالمین، یکشنبه یا ذالجلال والاکرام، دوشنبه یا قاضی الحاجات، سه‌شنبه یا ارحم الراحمین، چهارشنبه یا حی یا قیوم، پنجشنبه لا اله الا الله الملک الحق المبین، جمعه اللهم صل علی محمد و آل محمد) — کارت کوچک «ذکر امروز» زیر کارت تاریخ سربرگ تقویم، بخش «ذکر روز» در انتهای پنل جزئیات هر روز و خط «ذکر امروز» در متن بازشدهٔ اعلان همیشگی تاریخ؛ سوئیچ «ذکر روزهای هفته» در بخش نمایش (پیش‌فرض روشن، فوری و ماندگار)؛ متن‌های ذکر در رشته‌های برنامه نگهداری می‌شوند و بدون تغییر کد قابل بازبینی‌اند؛ (از ۱.۱۱.۴۰:) چهار قابلیت تقویم: ① پنل جزئیات روز: ضربه روی هر روز تقویم، پنلی از پایین باز می‌کند با تاریخ کامل شمسی/میلادی/قمری، مناسبت‌ها، رویدادها و اوقات شرعی همان روز و دکمهٔ «افزودن رویداد» — کشیدن به بالا پنل تمام‌صفحه و کشیدن به پایین آن را می‌بندد؛ نگه‌داشتن انگشت روی روز، مستقیم «رویداد جدید» با همان تاریخ باز می‌کند؛ ② نمای هفتگی نو: نوار هفت‌روزه (شنبه تا جمعه یا طبق تنظیم «شروع هفته») با سوایپ افقی بین هفته‌ها و زیر آن agenda رویدادها برای روز انتخاب‌شده یا کل هفته — رویدادهای تمام‌روز بالای فهرست و رویدادهای زمان‌دار به ترتیب ساعت؛ ③ حالت تراکم (اختیاری): رنگ پس‌زمینهٔ هر روز بر اساس تعداد رویدادها در چهار سطح از کم‌رنگ تا پررنگ، بدون آسیب به خوانایی عدد؛ ④ تنظیمات تازهٔ «شروع هفته» (شنبه/یکشنبه) و «حالت تراکم رویدادها» در بخش نمایش — همه فوری و ماندگار؛ (از ۱.۱۱.۳۹:) ضربه روی کارت آبی سربرگ تقویم («برای جابه‌جایی سریع ضربه بزنید») انتخابگر سریع سال و ماه را باز می‌کند — فلش سال قبل/بعد، لمس عدد سال برای تایپ مستقیم با ارقام فارسی یا لاتین (سال بیرون از بازهٔ تقویم غیرفعال است و ورودی نامعتبر فقط پیام خطا می‌دهد)، شبکهٔ ۳×۴ ماه‌ها با هایلایت ماه جاری و نقطهٔ نشانگر «ماه امروز»، دکمهٔ «امروز» و توضیح کامل TalkBack برای هر ماه؛ نمای ماهانه هم بهبود یافت: کشیدن افقی نرم بین ماه‌ها با بارگذاری تنبل و کش، ارتفاع ثابت جدول برای ماه‌های ۵ و ۶ ردیفی (بدون پرش)، عدد روز درشت‌تر، حداکثر ۳ نقطهٔ رنگی رویداد زیر عدد (نقطهٔ سوم در ازدحام کم‌رنگ می‌شود)، تعطیل رسمی قرمز، جمعه با رنگ تعطیلات، امروز با حلقه، روز انتخاب‌شده با دایرهٔ پر، دکمهٔ شناور «امروز» فقط وقتی از ماه جاری دور شده‌اید و سه تنظیم تازه در بخش «نمایش»: «نمایش تاریخ میلادی در خانه‌ها»، «نمایش تاریخ قمری در خانه‌ها» و «نمایش شماره هفته سال» (همه فوری و ماندگار)؛ (از ۱.۱۱.۳۵:) تبلیغات صفحه اصلی به مدل مدیریت‌شده رفت: کارت‌های شبکه‌ای (آیکون + عنوان + نشان «جدید») و بنر تصویری تمام‌عرض زیر تقویم، هر دو فقط با فید امضاشدهٔ مدیر اضافه/ویرایش/حذف می‌شوند و کاربر هیچ راهی برای پنهان‌کردنشان ندارد (بدون ×، بدون منو، بدون سوئیچ)؛ فهرست با هر فید معتبر کامل جایگزین می‌شود و ضدمقاومت بازپخش (sequence) جلوی برگشت تبلیغ حذف‌شده را می‌گیرد؛ روی هر کارت تبلیغی برچسب کوچک «تبلیغ» هست و لمس، فقط لینک https یا مقصدهای داخلی لیست‌سفید را باز می‌کند؛ آیکون عدد روز در نوار وضعیت دوتکه شد: دایرهٔ پر سفید که عدد روز ماه با فونت ضخیم وزیرمتن به‌صورت شفاف داخلش حک شده و هر شب نیمه‌شب عوض می‌شود (سبک «دایرهٔ درشت/ساده» در تنظیمات اعلان همیشگی)؛ کارت «روز تولد شما» با شمارش معکوس روز/ساعت/دقیقه و نوار پیشرفت (قاعدهٔ ۳۰ اسفند در سال غیرکبیسه، گزینهٔ «بدون سال»، تازه‌سازی دقیقه‌ای فقط وقتی صفحه دیده می‌شود، تاریخ تولد فقط محلی و هرگز به شبکه نمی‌رود)؛ صفحهٔ خودکار اذان اکنون پیش‌فرض خاموش است (نکتهٔ Full-Screen Intent اندروید ۱۴+ در بازبینی استور) و از تنظیمات اوقات شرعی روشن می‌شود؛ راهنمای باتری شیائومی/هواوی/سامسونگ هم در تنظیمات اضافه شد؛ و صفحهٔ اذان به سبک اوقات شرعی: هم‌زمان با شروع پخش اذان، صفحهٔ اوقات شرعی (آسمان با خورشید و ابر و نقش اسلیمی، برچسب «اذان … به افق شهر»، نوار سبز همهٔ وقت‌ها با وعدهٔ در حال اذان پررنگ، تاریخ روز، ابزارهای کاربردی و ذکر «یا ذالجلال والاکرام» با دکمهٔ سبز پخش/توقف) به‌صورت تمام‌صفحه بالای قفل باز می‌شود حتی با اپ بسته یا صفحهٔ خاموش؛ اگر گوشی روشن و باز و اپ دیگری جلوی صفحه باشد فقط اعلان سرصفحه‌ای با دکمهٔ «باز کردن» می‌آید مگر «نمایش تمام‌صفحه» را در صفحهٔ اوقات شرعی روشن کنید؛ در حالت بی‌صدا/مزاحم نشوید صدایی پخش نمی‌شود و فقط اعلانِ بی‌صدا می‌آید؛ Audio Focus رعایت می‌شود (تماس = توقف اذان)، با پایان اذان اعلان‌ها کامل جمع می‌شوند، باز شدن اپ دیگر اذان را قطع نمی‌کند (تنظیم «توقف اذان با خروج از صفحه» اختیاری است) و تغییر شهر یا روش محاسبه بلافاصله اذان‌ها را دوباره زمان‌بندی می‌کند؛ و تاریخ قمری با تقویم رسمی هم‌تراز شد (گزارش امروز: ۲۰ جمادی‌الاول ۱۴۴۸) و از نسخه پیش اعلان همیشگی تاریخ به سبک باد صبا است: تاریخ شمسی درشت و پهن، و زیر آن خط آبی با تاریخ میلادی و قمری به فارسی؛ و مهم‌تر از آن، «تست خودکار تبدیل تاریخ» در خط ساخت اجرا می‌شود که روز اول یک باگ واقعی پیدا کرد — محاسبهٔ سال کبیسه غلط بود و تاریخ‌های دی/بهمن/اسفندِ بعد از ۱ ژانویهٔ بعضی سال‌ها (از جمله زمستان ۱۴۰۳) یک روز جلوتر نمایش داده می‌شد — اصلاح شد و از این پس هیچ نسخه‌ای با تبدیل غلط منتشر نمی‌شود؛ تقویم کامل شمسی با ویزارد راه‌اندازی اولیه ۵ گامی (شهر، تاریخ و زمان، اذان‌ها، اعلان‌ها، حساب)، مناسبت‌های رسمی، رویدادها و یادآوری، موتور یادآور عمومی (آب، دارو، ورزش و کارهای شخصی) با چند نوبت ساعت، روزهای هفته، بازه تاریخ شروع تا پایان، ثبت انجام‌شدن هر نوبت، پیشرفت آب روزانه، اکشن‌های «انجام شد» و «بعداً یادآوری کن» در اعلان و بازیابی خودکار آلارم‌ها پس از ری‌استارت گوشی؛ در ویرایشگر یادآور هنگام خطای عنوان، فرم خودکار به فیلد عنوان برمی‌گردد و آن را پررنگ می‌کند (۱.۱۱.۱)؛ از نسخه ۱.۱۱.۲ منوی سه‌نقطه و زنگ اطلاعیه و سرصفحه همه صفحه‌ها با فاصله استاندارد زیر نوار وضعیت سیستم قرار می‌گیرند؛ از نسخه ۱.۱۱.۳ لمس ساده روزهای تقویم هیچ صفحه‌ای باز نمی‌کند (جزئیات روز فقط با نگه‌داشتن انگشت روی روز) و دکمه برگشت گوشی در تنظیمات و سایر صفحه‌ها به‌جای خروج از برنامه، به صفحه اصلی تقویم برمی‌گردد؛ از نسخه ۱.۱۱.۴ مکان‌یاب GPS با همه سرویس‌های موقعیت و پیام خطای روشن کار می‌کند و قبله‌نما نشانگر کعبه و هم‌راستایی سبز دارد؛ از نسخه ۱.۱۱.۵ منوی سه‌نقطه به شکل پنل زیبا با گوشه‌های گرد و آیکن باز می‌شود و «حساب کاربری» و «اشتراک‌گذاری برنامه» هم دارد، تبلیغات بنری و اینترستیشال به‌طور کامل حذف شده‌اند (حجم نصبی هم کمتر شد)، صفحه حساب کاربری و عضویت ویژه روی همه گوشی‌ها بدون بسته‌شدن برنامه باز می‌شود و باگ «سرویس موقعیت در دسترس نیست» مکان‌یاب رفع شد؛ از نسخه ۱.۱۱.۶ می‌توانید از پنل مدیریت، بنرهای تبلیغ اختصاصی خودتان را — هر چند تا که بخواهید، با تصویر (گالری یا URL)، رنگ، دکمه و لینک دلخواه و ترتیب نمایش — در صفحه اصلی تقویم، پیش از کارت اوقات شرعی بگذارید (اگر بنری نسازید صفحه اصلی بدون هیچ تبلیغی می‌ماند) و پنل منوی سه‌نقطه دقیقاً کنار خود دکمه ⋮ در سمت چپ گوشی باز می‌شود؛ از نسخه ۱.۱۱.۷ اطلاعیه‌ها عکس هم دارند (از پنل مدیریت، عکس از گالری یا URL)، با لمس هر روز تقویم مناسبت‌های همان روز در همان فرم «مناسبت‌های این ماه» زیر تقویم دیده می‌شود، دکمه‌های میان‌بر «قبله‌نما» و «یادآورها» کنار زنگ اطلاعیه در نوار بالا هستند، صدای اذان هنگام رسیدن نوتیف با سرویس پخش اختصاصی حتی با بسته‌بودن برنامه کامل پخش می‌شود و کنار انتخاب «اذان دلخواه» دکمه پخش نمونه اذان هست؛ از نسخه ۱.۱۱.۸ سه نمونه صوتی ساده حذف شدند و دو اذان کامل و واقعی — رحیم مؤذن‌زاده اردبیلی و حسن رضائیان — جایگزین شدند، هم پیش‌نمایش در صفحه اوقات شرعی و هم پخش کامل هنگام رسیدن اعلان اذان (تنظیم قدیمی کاربران هم به اذان معادل منتقل می‌شود)؛ از نسخه ۱.۱۱.۹ نام برنامه به «بادخزان» تغییر کرد و روزهای قمر در عقرب سال ۱۴۰۵ (بر اساس جدول ورود و خروج ماه به برج عقرب) در «مناسبت‌های این ماه» و «مناسبت‌های این روز» ثبت می‌شود — روز ورود با ساعت دقیق ورود، روزهای میانی با «قمر در عقرب» و روز خروج با ساعت دقیق خروج؛ اوقات شرعی شهرستان‌ها با انتخاب استانی/شهرستانی و مکان‌یاب، کارت اوقات شرعی مطابق عکس در پایین صفحه اصلی تقویم و پیش از مناسبت‌های ماه (نوار افقی ۸ وقت + بخش اذان + جدول ماهانه)، دکمه بازگشت به امروز، زنگ اطلاعیه کنار منوی سه‌نقطه با خبر و تبلیغ از پنل مدیریت، اذان دلخواه، قبله‌نما با GPS، منوی سه‌نقطه، بخش پشتیبانی با پیام و ایمیل به مدیر و ویجت صفحه اصلی.",
+                    "تقویم جامع فارسی با اوقات شرعی شهرهای ایران، قبله‌نما، مدیریت رویدادها و یادآورهای هوشمند.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    "فونت وزیرمتن با مجوز آزاد SIL OFL 1.1\nالگوریتم تقویم جلالی: Borkowski (jalaali-js)\nتقویم قمری: الگوریتم جدولی (حدود یک روز اختلاف ممکن است)",
+                    "فونت وزیرمتن (SIL OFL 1.1) • الگوریتم جلالی Borkowski • تقویم قمری جدولی",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                )
+                Spacer(Modifier.height(8.dp))
+                TextButton(
+                    onClick = { showChangelog = true },
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) {
+                    Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("تاریخچه تغییرات نسخه‌ها")
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+    }
+
+    if (showChangelog) {
+        ChangelogDialog(onDismiss = { showChangelog = false })
+    }
+
+    if (showHomeLayoutSheet) {
+        ir.persiancalendar.app.ui.components.HomeLayoutSheet(
+            settings = settings,
+            onDismiss = { showHomeLayoutSheet = false }
+        )
+    }
+}
+
+@Composable
+private fun ThemePillOption(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    isLightHighlight: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val gold = persianGoldColor()
+    val container = when {
+        selected && isLightHighlight -> Color(0xFFF3EFE6)
+        selected -> MaterialTheme.colorScheme.surfaceContainerHighest
+        else -> Color.Transparent
+    }
+    val fg = when {
+        selected && isLightHighlight -> Color(0xFF131B29)
+        selected -> gold
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(11.dp))
+            .background(container)
+            .then(
+                if (selected && !isLightHighlight) Modifier.border(
+                    1.dp,
+                    gold.copy(alpha = 0.55f),
+                    RoundedCornerShape(11.dp)
+                ) else Modifier
+            )
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (selected) {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(Modifier.width(3.dp))
+        }
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = fg,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun WidgetsPreviewSection(
+    settings: AppSettings,
+    context: Context,
+    gold: Color
+) {
+    val fa = settings.persianDigits
+    val today = remember { LocalDate.now() }
+    val todayJ = remember(today) {
+        CalendarConverter.gregorianToJalali(today.year, today.monthValue, today.dayOfMonth)
+    }
+    val city = Cities.list[settings.cityIndex.coerceIn(0, Cities.list.size - 1)]
+    val times = remember(today, city.lat, city.lng, settings.prayerMethod) {
+        PrayerTimesCalculator.compute(today, city.lat, city.lng, Cities.IRAN_TZ_HOURS, settings.prayerMethod)
+    }
+
+    val weekdayName = PersianText.weekDays.getOrElse(PersianText.weekdayIndexSat0(today)) { "" }
+    val dayStr = if (fa) PersianText.toPersianDigits(todayJ.day.toString()) else todayJ.day.toString()
+    val monthStr = PersianText.jalaliMonths.getOrElse(todayJ.month - 1) { "" }
+    val yearStr = if (fa) PersianText.toPersianDigits(todayJ.year.toString()) else todayJ.year.toString()
+    val gMonth = PersianText.gregorianMonthsFa.getOrElse(today.monthValue - 1) { "" }
+    val gDay = if (fa) PersianText.toPersianDigits(today.dayOfMonth.toString()) else today.dayOfMonth.toString()
+    val gYear = if (fa) PersianText.toPersianDigits(today.year.toString()) else today.year.toString()
+
+    fun pinWidget(provider: Class<*>, label: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val mgr = AppWidgetManager.getInstance(context)
+            val comp = ComponentName(context, provider)
+            if (mgr.isRequestPinAppWidgetSupported) {
+                mgr.requestPinAppWidget(comp, null, null)
+                return
+            }
+        }
+        Toast.makeText(
+            context,
+            "برای افزودن $label، صفحه اصلی گوشی را لمس طولانی کنید و ویجت بادخزان را انتخاب کنید",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    SectionCard {
+        Column(Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Filled.GridView,
+                    contentDescription = null,
+                    tint = gold,
+                    modifier = Modifier.size(19.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "ویجت‌ها",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "پیش‌نمایش ویجت‌های صفحه اصلی",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(
+                    onClick = { pinWidget(CalendarWidgetProvider::class.java, "ویجت تقویم") }
+                ) {
+                    Text("افزودن", color = gold, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // پیش‌نمایش دو ستونی مطابق تصویر مرجع ۳: ویجت تاریخ امروز + ویجت اوقات شرعی
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // پیش‌نمایش ۱: ویجت تاریخ امروز
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .weight(0.92f)
+                        .fillMaxHeight()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "ویجت تاریخ امروز",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, gold.copy(alpha = 0.25f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    "$weekdayName $dayStr $monthStr",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    dayStr,
+                                    style = MaterialTheme.typography.displaySmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = gold
+                                )
+                                Text(
+                                    "$monthStr $yearStr",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "$gDay $gMonth $gYear",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 9.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // پیش‌نمایش ۲: ویجت اوقات شرعی با گنبد طلایی
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .weight(1.18f)
+                        .fillMaxHeight()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            "ویجت اوقات شرعی",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, gold.copy(alpha = 0.25f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(9.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            "اوقات شرعی",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            "$dayStr $monthStr · ${city.name}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 9.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    MosqueSilhouetteCanvas(
+                                        modifier = Modifier.size(width = 36.dp, height = 28.dp),
+                                        goldColor = gold
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                val rows = listOf(
+                                    "اذان صبح" to times.fajr,
+                                    "طلوع آفتاب" to times.sunrise,
+                                    "اذان ظهر" to times.dhuhr,
+                                    "غروب آفتاب" to times.sunset,
+                                    "اذان مغرب" to times.maghrib
+                                )
+                                rows.forEach { (label, valH) ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 1.5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            formatHour(valH, fa),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = gold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // سایر ویجت‌ها: ویجت ماهانه + ویجت آب‌وهوا
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { pinWidget(CalendarWidgetProvider::class.java, "ویجت ماهانه تقویم") }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = gold.copy(alpha = 0.14f),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Filled.CalendarMonth,
+                                contentDescription = null,
+                                tint = gold,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "ویجت ماهانه (تقویم کامل ماه)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            "نمایش کل روزهای ماه و تعطیلات روی صفحه اصلی",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { pinWidget(WeatherWidgetProvider::class.java, "ویجت آب‌وهوا") }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = gold.copy(alpha = 0.14f),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Filled.WbTwilight,
+                                contentDescription = null,
+                                tint = gold,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "ویجت آب‌وهوای زنده (${city.name})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            "دمای فعلی، وضعیت هوا و پیش‌بینی فردا",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsNavRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val gold = persianGoldColor()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .background(gold.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = gold,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            if (subtitle.isNotBlank()) {
+                Text(
+                    subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
-
-        Spacer(Modifier.height(16.dp))
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
-/**
- * راهنمای کوتاه «تنظیم باتری» برای گوشی‌هایی که برنامه‌های پس‌زمینه را
- * می‌کشند — نسخهٔ ۱.۱۱.۳۴ (درخواست کاربر: شیائومی/هواوی/سامسونگ).
- */
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val gold = persianGoldColor()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = PersianGoldOnPrimary,
+                checkedTrackColor = gold
+            )
+        )
+    }
+}
+
 @Composable
 private fun BatteryGuideDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         confirmButton = { TextButton(onClick = onDismiss) { Text("فهمیدم") } },
         title = { Text("راهنمای باتری گوشی‌ها") },
         text = {
-            Text(
-                "شیائومی (MIUI):\n" +
-                    "تنظیمات ← برنامه‌ها ← مدیریت برنامه‌ها ← بادخزان ← «شروع خودکار» را روشن کنید و «صرفه‌جویی باتری» را روی «بدون محدودیت» بگذارید؛ در صفحهٔ Recent هم برنامه را قفل کنید (لمس طولانی ← قفل).\n\n" +
-                    "هواوی / هونر (EMUI):\n" +
-                    "تنظیمات ← باتری ← راه‌اندازی برنامه‌ها ← بادخزان ← «مدیریت خودکار» را خاموش و هر سه گزینهٔ اجازه (شروع خودکار، اجرای غیرمستقیم، اجرا در پس‌زمینه) را روشن کنید.\n\n" +
-                    "سامسونگ (One UI):\n" +
-                    "تنظیمات ← مراقبت از دستگاه ← باتری ← جزئیات استفاده ← بادخزان ← «محتوای بهینه‌نشده» را انتخاب کنید؛ در «حالت خواب» هم برنامه را از فهرست بیرون بکشید.\n\n" +
-                    "همهٔ گوشی‌ها: دکمهٔ «تنظیمات باتری» در همین صفحه فهرست بهینه‌سازی سیستم را باز می‌کند و «بادخزان» را از بهینه‌سازی مستثنا کنید."
-            )
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "شیائومی (MIUI):\n" +
+                        "تنظیمات ← برنامه‌ها ← مدیریت برنامه‌ها ← بادخزان ← «شروع خودکار» را روشن کنید و «صرفه‌جویی باتری» را روی «بدون محدودیت» بگذارید؛ در صفحهٔ Recent هم برنامه را قفل کنید (لمس طولانی ← قفل).\n\n" +
+                        "هواوی / هونر (EMUI):\n" +
+                        "تنظیمات ← باتری ← راه‌اندازی برنامه‌ها ← بادخزان ← «مدیریت خودکار» را خاموش و هر سه گزینهٔ اجازه (شروع خودکار، اجرای غیرمستقیم، اجرا در پس‌زمینه) را روشن کنید.\n\n" +
+                        "سامسونگ (One UI):\n" +
+                        "تنظیمات ← مراقبت از دستگاه ← باتری ← جزئیات استفاده ← بادخزان ← «محتوای بهینه‌نشده» را انتخاب کنید؛ در «حالت خواب» هم برنامه را از فهرست بیرون بکشید.\n\n" +
+                        "همهٔ گوشی‌ها: دکمهٔ «تنظیمات باتری» در همین صفحه فهرست بهینه‌سازی سیستم را باز می‌کند و «بادخزان» را از بهینه‌سازی مستثنا کنید.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    )
+}
+
+@Composable
+private fun ChangelogDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } },
+        title = { Text("تاریخچه تغییرات") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "نسخه ۱.۱۱.۵۳:\n• سازگاری نمایش بنرها در اندروید ۷ و ۸ و بررسی دقیق مجوز اعلان پیش از ارسال.\n• نرمال‌سازی امن محاسبه اوقات شرعی در ساعات نزدیک به نیمه‌شب.\n• اصلاح باز شدن مجدد اعلان‌های ناوبری و رفع دکمه شناور تکراری رویدادها.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "نسخه‌های ۱.۱۱.۴۹ تا ۱.۱۱.۵۲:\n• نوار ناوبری پایین صفحه، کارت ذکر روز هفته زیر تقویم و صفحهٔ تمام‌صفحهٔ اذان.\n• سبک ساده آیکون روز ماه در نوار وضعیت و بهبود دسترسی‌های تمام‌صفحه و نمایش روی برنامه‌ها.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "نسخه‌های ۱.۱۱.۳۹ تا ۱.۱۱.۴۴:\n• انتخابگر سریع سال و ماه، کشیدن افقی روان بین ماه‌ها و هفته‌ها، پنل جزئیات روز و حالت تراکم رویدادها.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
     )
 }

@@ -4,8 +4,10 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,24 +16,35 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,20 +57,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ir.persiancalendar.app.core.calendar.CalendarConverter
 import ir.persiancalendar.app.core.calendar.PersianText
 import ir.persiancalendar.app.data.db.DoseLogDao
 import ir.persiancalendar.app.data.db.DoseLogEntity
-import ir.persiancalendar.app.data.db.ReminderDao
 import ir.persiancalendar.app.data.db.ReminderEntity
 import ir.persiancalendar.app.di.AppContainer
 import ir.persiancalendar.app.notifications.AlarmScheduler
 import ir.persiancalendar.app.notifications.ReminderEngine
 import ir.persiancalendar.app.ui.components.SectionCard
+import ir.persiancalendar.app.ui.theme.holidayColor
+import ir.persiancalendar.app.ui.theme.successEmeraldColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -99,11 +117,7 @@ internal fun todayDayKey(): Int {
 }
 
 /**
- * صفحه یادآورها — نسخه ۱.۱۱
- * موتور یادآور عمومی برای آب، دارو، ورزش و کارهای شخصی:
- *  - برنامه امروز با ثبت انجام‌شدن هر نوبت (لمس هر ردیف = انجام شد)
- *  - پیشرفت آب روزانه (هدف و لیوان‌های ثبت‌شده)
- *  - بنر راهنما برای مجوز اعلان (اندروید ۱۳+) و آلارم دقیق (اندروید ۱۲+)
+ * صفحه یادآورها: پیشرفت آب، برنامهٔ امروز، فیلتر اسکرول‌پذیر و کارت‌های یادآور
  */
 @Composable
 fun RemindersScreen(persianDigits: Boolean) {
@@ -115,12 +129,11 @@ fun RemindersScreen(persianDigits: Boolean) {
     val reminders by dao.observeAll().collectAsState(initial = emptyList())
     val logs by logDao.observeDay(todayDayKey()).collectAsState(initial = emptyList())
 
-    var filter by remember { mutableStateOf(-1) } // -1 = همه
+    var filter by remember { mutableStateOf(-1) }
     var editorVisible by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ReminderEntity?>(null) }
     var deleting by remember { mutableStateOf<ReminderEntity?>(null) }
 
-    /** ثبت/برداشتن انجام‌شدن یک نوبت امروز */
     fun toggleSlot(reminderId: Long, minute: Int) {
         scope.launch(Dispatchers.IO) {
             val dayKey = todayDayKey()
@@ -137,13 +150,11 @@ fun RemindersScreen(persianDigits: Boolean) {
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // ---------- مجوزها (چک‌لیست انتشار) ----------
         item { PermissionBanners() }
 
-        // ---------- پیشرفت آب ----------
         val waterRems = reminders.filter { it.enabled && it.type == ReminderEntity.TYPE_WATER }
         if (waterRems.isNotEmpty()) {
             item {
@@ -158,7 +169,6 @@ fun RemindersScreen(persianDigits: Boolean) {
             }
         }
 
-        // ---------- برنامه امروز ----------
         item {
             TodayScheduleCard(
                 reminders = reminders,
@@ -168,9 +178,14 @@ fun RemindersScreen(persianDigits: Boolean) {
             )
         }
 
-        // ---------- فیلتر نوع‌ها ----------
+        // ردیف فیلتر با اسکرول افقی برای جلوگیری از بریدگی در صفحه‌های کوچک
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+            ) {
                 FilterChip(
                     selected = filter == -1,
                     onClick = { filter = -1 },
@@ -186,7 +201,6 @@ fun RemindersScreen(persianDigits: Boolean) {
             }
         }
 
-        // ---------- فهرست یادآورها ----------
         val shown = reminders.filter { filter == -1 || it.type == filter }
         if (shown.isEmpty()) {
             item {
@@ -195,7 +209,8 @@ fun RemindersScreen(persianDigits: Boolean) {
                         Text(
                             if (reminders.isEmpty()) "هنوز یادآوری ثبت نشده است"
                             else "این نوع یادآوری ندارید",
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -229,7 +244,11 @@ fun RemindersScreen(persianDigits: Boolean) {
         item {
             Button(
                 onClick = { editing = null; editorVisible = true },
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("add_reminder_button")
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Spacer(Modifier.size(6.dp))
@@ -238,7 +257,6 @@ fun RemindersScreen(persianDigits: Boolean) {
         }
     }
 
-    // ---------- ویرایشگر ----------
     if (editorVisible || editing != null) {
         ReminderEditorSheet(
             existing = editing,
@@ -246,10 +264,10 @@ fun RemindersScreen(persianDigits: Boolean) {
         )
     }
 
-    // ---------- تأیید حذف ----------
     deleting?.let { target ->
         AlertDialog(
             onDismissRequest = { deleting = null },
+            shape = RoundedCornerShape(24.dp),
             title = { Text("حذف یادآور") },
             text = { Text("«${target.title}» و همه ثبت‌هایش حذف شود؟ اعلان‌های بعدی هم لغو می‌شوند.") },
             confirmButton = {
@@ -267,7 +285,6 @@ fun RemindersScreen(persianDigits: Boolean) {
     }
 }
 
-/** ثبت یک لیوان آب — با پرش از دقیقه‌های پرشده (ایندکس یکتا) */
 private suspend fun addGlass(logDao: DoseLogDao, waterRems: List<ReminderEntity>, dayKey: Int) {
     val target = waterRems.firstOrNull() ?: return
     val nowMin = LocalTime.now().let { it.hour * 60 + it.minute }
@@ -295,74 +312,97 @@ private fun ReminderRow(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val accent = typeColors.getOrElse(r.type) { MaterialTheme.colorScheme.primary }
+    val typeLabel = ReminderEntity.typeLabels.getOrElse(r.type) { "شخصی" }
+
     SectionCard {
-        Column(Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(10.dp)
-                        .background(
-                            typeColors.getOrElse(r.type) { MaterialTheme.colorScheme.primary },
-                            CircleShape
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 6.dp, top = 12.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(54.dp)
+                    .padding(top = 4.dp)
+                    .background(accent, RoundedCornerShape(2.dp))
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        r.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(checked = r.enabled, onCheckedChange = onToggle)
+                }
+                val times = r.timesList.sorted().joinToString("  ·  ") { fmtMinute(it, fa) }
+                if (times.isNotEmpty()) {
+                    Text(
+                        times,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(3.dp))
+                }
+                val schedule = buildString {
+                    append(repeatLabel(r))
+                    if (r.type == ReminderEntity.TYPE_WATER && r.targetCount > 0) {
+                        append(" · هدف ${PersianText.toPersianDigits(r.targetCount.toString())} لیوان")
+                    }
+                    if (r.note.isNotBlank()) append(" · ${r.note}")
+                }
+                if (schedule.isNotBlank()) {
+                    Text(
+                        schedule,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = accent.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            typeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
-                )
-                Spacer(Modifier.size(8.dp))
-                Text(
-                    r.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f)
-                )
-                Switch(checked = r.enabled, onCheckedChange = onToggle)
-            }
-            Spacer(Modifier.height(4.dp))
-            val times = r.timesList.sorted().joinToString("  ·  ") { fmtMinute(it, fa) }
-            // نسخه ۱.۱۱.۱۱ (گزارش کاربر): ساعت‌های نوبت قبلاً داخل یک متن خاکستری کوچک گم می‌شدند؛
-            // اکنون در یک سطر مجزا و با رنگ اصلی و درشت نمایش داده می‌شوند.
-            if (times.isNotEmpty()) {
-                Text(
-                    times,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.height(2.dp))
-            }
-            val schedule = buildString {
-                append(repeatLabel(r))
-                if (r.type == ReminderEntity.TYPE_WATER && r.targetCount > 0) {
-                    append(" · هدف ${PersianText.toPersianDigits(r.targetCount.toString())} لیوان")
-                }
-                if (r.note.isNotBlank()) append(" · ${r.note}")
-            }
-            if (schedule.isNotBlank()) {
-                Text(
-                    schedule,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    ReminderEntity.typeLabels.getOrElse(r.type) { "شخصی" },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = typeColors.getOrElse(r.type) { MaterialTheme.colorScheme.primary }
-                )
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = onEdit, Modifier.size(34.dp)) {
-                    Icon(
-                        Icons.Filled.Edit,
-                        contentDescription = "ویرایش",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                IconButton(onClick = onDelete, Modifier.size(34.dp)) {
-                    Icon(
-                        Icons.Filled.Delete,
-                        contentDescription = "حذف",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = onEdit,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Edit,
+                            contentDescription = "ویرایش",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription = "حذف",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
@@ -373,37 +413,63 @@ private fun ReminderRow(
 
 @Composable
 private fun WaterProgressCard(target: Int, drunk: Int, fa: Boolean, onAddGlass: () -> Unit) {
+    val waterBlue = Color(0xFF2A7BD4)
     SectionCard {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Filled.WaterDrop,
-                    contentDescription = null,
-                    tint = Color(0xFF2A7BD4),
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.size(8.dp))
-                Text("آب امروز", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .background(waterBlue.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.WaterDrop,
+                        contentDescription = null,
+                        tint = waterBlue,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(Modifier.size(10.dp))
                 Text(
-                    if (fa) "${PersianText.toPersianDigits(drunk.toString())} از " +
-                        PersianText.toPersianDigits(target.toString()) + " لیوان"
-                    else "$drunk از $target لیوان",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color(0xFF2A7BD4)
+                    "آب امروز",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
                 )
+                Spacer(Modifier.weight(1f))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = waterBlue.copy(alpha = 0.12f)
+                ) {
+                    Text(
+                        if (fa) "${PersianText.toPersianDigits(drunk.toString())} از " +
+                            PersianText.toPersianDigits(target.toString()) + " لیوان"
+                        else "$drunk از $target لیوان",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = waterBlue,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
             Spacer(Modifier.height(10.dp))
             LinearProgressIndicator(
                 progress = { (drunk.toFloat() / target.toFloat()).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(8.dp),
-                color = Color(0xFF2A7BD4),
-                trackColor = Color(0xFF2A7BD4).copy(alpha = 0.14f)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(CircleShape),
+                color = waterBlue,
+                trackColor = waterBlue.copy(alpha = 0.14f)
             )
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onAddGlass) {
-                Icon(Icons.Filled.Add, contentDescription = null, Modifier.size(16.dp))
-                Spacer(Modifier.size(4.dp))
+            Spacer(Modifier.height(10.dp))
+            FilledTonalButton(
+                onClick = onAddGlass,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.heightIn(min = 44.dp)
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(6.dp))
                 Text("یک لیوان نوشیدم")
             }
         }
@@ -433,38 +499,52 @@ private fun TodayScheduleCard(
     val nextSlot = slots.firstOrNull { s ->
         s.minute >= nowMin && !logs.any { it.reminderId == s.reminderId && it.timeMinute == s.minute }
     }
+    val emerald = successEmeraldColor()
 
     SectionCard {
         Column(Modifier.padding(14.dp)) {
-            Text("برنامه امروز", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
-            slots.forEach { slot ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.Alarm,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "برنامه امروز",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            slots.forEachIndexed { idx, slot ->
                 val done = logs.any { it.reminderId == slot.reminderId && it.timeMinute == slot.minute }
                 val isNext = nextSlot != null && nextSlot == slot
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable { onToggleSlot(slot.reminderId, slot.minute) }
-                        .padding(vertical = 5.dp)
+                        .padding(horizontal = 6.dp, vertical = 8.dp)
                 ) {
-                    Box(
-                        Modifier
-                            .size(8.dp)
-                            .background(
-                                when {
-                                    done -> Color(0xFF1E9E55)
-                                    isNext -> MaterialTheme.colorScheme.primary
-                                    slot.minute < nowMin -> MaterialTheme.colorScheme.outline
-                                    else -> typeColors.getOrElse(slot.type) { MaterialTheme.colorScheme.primary }
-                                },
-                                CircleShape
-                            )
+                    Icon(
+                        imageVector = if (done) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                        contentDescription = if (done) "انجام شد" else "انجام نشده",
+                        tint = when {
+                            done -> emerald
+                            isNext -> MaterialTheme.colorScheme.primary
+                            slot.minute < nowMin -> MaterialTheme.colorScheme.outline
+                            else -> typeColors.getOrElse(slot.type) { MaterialTheme.colorScheme.primary }
+                        },
+                        modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.size(10.dp))
                     Text(
                         fmtMinute(slot.minute, fa),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
                         textDecoration = if (done) TextDecoration.LineThrough else null,
                         color = if (done) MaterialTheme.colorScheme.outline
                         else MaterialTheme.colorScheme.onSurface
@@ -473,17 +553,33 @@ private fun TodayScheduleCard(
                     Text(
                         slot.title,
                         style = MaterialTheme.typography.bodyMedium,
+                        textDecoration = if (done) TextDecoration.LineThrough else null,
+                        color = if (done) MaterialTheme.colorScheme.outline
+                        else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (isNext && !done) Text(
-                        "بعدی",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    if (isNext && !done) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                "بعدی",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+                if (idx < slots.lastIndex) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 "لمس هر ردیف یعنی «انجام شد»؛ دوباره لمس کنید تا برداشته شود.",
                 style = MaterialTheme.typography.labelSmall,
@@ -493,116 +589,118 @@ private fun TodayScheduleCard(
     }
 }
 
-// ---------------- بنرهای مجوز (چک‌لیست انتشار) ----------------
+// ---------------- بنرهای مجوز ----------------
 
 @Composable
 private fun PermissionBanners() {
     val context = LocalContext.current
 
-    // مجوز اعلان — اندروید ۱۳ به بالا
     if (android.os.Build.VERSION.SDK_INT >= 33) {
         val granted = context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
         if (!granted) {
-            SectionCard {
-                Column(Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Filled.Notifications,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+            ReminderWarningCard(
+                icon = Icons.Filled.Notifications,
+                title = "اجازه اعلان لازم است",
+                body = "برای دیدن یادآوری‌های آب، دارو، ورزش و کارهای شخصی، اجازه اعلان را بدهید.",
+                actionLabel = "اجازه می‌دهم",
+                onAction = {
+                    if (context is Activity) runCatching {
+                        androidx.core.app.ActivityCompat.requestPermissions(
+                            context,
+                            arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                            1002
                         )
-                        Spacer(Modifier.size(8.dp))
-                        Text("اجازه اعلان لازم است", style = MaterialTheme.typography.titleSmall)
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "برای دیدن یادآوری‌های آب، دارو، ورزش و کارهای شخصی، اجازه اعلان را بدهید.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    TextButton(onClick = {
-                        if (context is Activity) runCatching {
-                            androidx.core.app.ActivityCompat.requestPermissions(
-                                context,
-                                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
-                                1002
-                            )
-                        }
-                    }) { Text("اجازه می‌دهم") }
                 }
-            }
+            )
         }
     }
 
-    // آلارم دقیق — اندروید ۱۲ به بالا (در ۱۴ سخت‌گیرانه‌تر)
     if (!AlarmScheduler.canExact(context)) {
-        SectionCard {
-            Column(Modifier.padding(14.dp)) {
-                Text("آلارم دقیق غیرفعال است", style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "بدون مجوز «آلارم‌ها و یادآورها»، یادآوری‌ها ممکن است با چند دقیقه تأخیر برسند. " +
-                        "از تنظیمات اندروید اجازه بدهید.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(6.dp))
-                TextButton(onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                                .setData(Uri.parse("package:${context.packageName}"))
-                        )
-                    }.onFailure {
-                        runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
-                    }
-                }) { Text("باز کردن تنظیمات") }
+        ReminderWarningCard(
+            icon = Icons.Filled.Warning,
+            title = "آلارم دقیق غیرفعال است",
+            body = "بدون مجوز «آلارم‌ها و یادآورها»، یادآوری‌ها ممکن است با چند دقیقه تأخیر برسند. از تنظیمات اندروید اجازه بدهید.",
+            actionLabel = "باز کردن تنظیمات",
+            onAction = {
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                            .setData(Uri.parse("package:${context.packageName}"))
+                    )
+                }.onFailure {
+                    runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                }
             }
-        }
+        )
     }
 
-    // بهینه‌سازی باتری — نسخه ۱.۱۱.۱۱: روی گوشی‌های شیائومی/سامسونگ و… بدون استثنا شدن از
-    // بهینه‌سازی، آلارم‌ها گاهی اجرا نمی‌شوند و همین دلیل اصلی «اعلان نمی‌آید» است.
     if (!isIgnoringBattery(context)) {
-        SectionCard {
-            Column(Modifier.padding(14.dp)) {
-                Text("بهینه‌سازی باتری مانع اعلان‌هاست", style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "برای رسیدن حتماً و سرِ وقت یادآوری‌ها، اذان و اعلان تاریخ، برنامه را از " +
-                        "بهینه‌سازی باتری مستثنا کنید. در گوشی‌های شیائومی، گزینه «Autostart» را هم روشن کنید.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(6.dp))
-                TextButton(onClick = { requestIgnoreBattery(context) }) {
-                    Text("استثنا کردن از بهینه‌سازی باتری")
-                }
+        ReminderWarningCard(
+            icon = Icons.Filled.Warning,
+            title = "بهینه‌سازی باتری مانع اعلان‌هاست",
+            body = "برای رسیدن حتماً و سرِ وقت یادآوری‌ها، اذان و اعلان تاریخ، برنامه را از بهینه‌سازی باتری مستثنا کنید. در گوشی‌های شیائومی، گزینه «Autostart» را هم روشن کنید.",
+            actionLabel = "استثنا کردن از بهینه‌سازی باتری",
+            onAction = { requestIgnoreBattery(context) }
+        )
+    }
+}
+
+@Composable
+private fun ReminderWarningCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    body: String,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    val accent = holidayColor()
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = accent.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            TextButton(
+                onClick = onAction,
+                modifier = Modifier.heightIn(min = 40.dp)
+            ) {
+                Text(actionLabel, color = accent, fontWeight = FontWeight.SemiBold)
             }
         }
     }
 }
 
-/** آیا برنامه از بهینه‌سازی باتری مستثنا شده است؟ */
 internal fun isIgnoringBattery(context: android.content.Context): Boolean {
     val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
     return pm.isIgnoringBatteryOptimizations(context.packageName)
 }
 
-/** درخواست استثنا شدن از بهینه‌سازی باتری (دیالوگ سیستمی مستقیم؛ در نبودش صفحه تنظیمات) */
 internal fun requestIgnoreBattery(context: android.content.Context) {
     val ok = runCatching {
         context.startActivity(
-            Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
                 .setData(Uri.parse("package:${context.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }.isSuccess
     if (!ok) runCatching {
         context.startActivity(
-            Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }

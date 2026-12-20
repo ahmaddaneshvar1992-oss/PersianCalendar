@@ -313,4 +313,47 @@ class AdsFeedPolicyTest {
             AdsFeedPolicy.publishDecision(draftCount = 1, publishableCount = 0)
         )
     }
+
+    // ---------- سقف تبلیغات صفحه اصلی (حداکثر ۱ بنر یا ۱ ردیف کاشی) ----------
+
+    @Test
+    fun `limitHomeDisplay shows at most 1 banner when banner is highest priority`() {
+        data class Item(val id: String, val type: String)
+        val ordered = listOf(
+            Item("b1", AdsFeedPolicy.TYPE_BANNER),
+            Item("t1", AdsFeedPolicy.TYPE_TILE),
+            Item("t2", AdsFeedPolicy.TYPE_TILE),
+            Item("b2", AdsFeedPolicy.TYPE_BANNER)
+        )
+        val out = AdsFeedPolicy.limitHomeDisplay(ordered, typeOf = { it.type })
+        assertEquals(listOf("b1"), out.map { it.id })
+    }
+
+    @Test
+    fun `limitHomeDisplay shows at most 1 row of tiles when tile is highest priority`() {
+        data class Item(val id: String, val type: String)
+        val ordered = listOf(
+            Item("t1", AdsFeedPolicy.TYPE_TILE),
+            Item("t2", AdsFeedPolicy.TYPE_TILE),
+            Item("t3", AdsFeedPolicy.TYPE_TILE),
+            Item("b1", AdsFeedPolicy.TYPE_BANNER)
+        )
+        val out = AdsFeedPolicy.limitHomeDisplay(ordered, typeOf = { it.type })
+        assertEquals(listOf("t1", "t2"), out.map { it.id })
+    }
+
+    @Test
+    fun `limitHomeDisplay handles single tile and empty list`() {
+        data class Item(val id: String, val type: String)
+        assertEquals(
+            emptyList<Item>(),
+            AdsFeedPolicy.limitHomeDisplay(emptyList<Item>(), typeOf = { it.type })
+        )
+        val single = listOf(
+            Item("t1", AdsFeedPolicy.TYPE_TILE),
+            Item("b1", AdsFeedPolicy.TYPE_BANNER)
+        )
+        val out = AdsFeedPolicy.limitHomeDisplay(single, typeOf = { it.type })
+        assertEquals(listOf("t1"), out.map { it.id })
+    }
 }

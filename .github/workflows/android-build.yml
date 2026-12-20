@@ -17,15 +17,32 @@ jobs:
       # نسخهٔ ۱.۱۱.۳۲ (بازرسی امنیتی): کیستور امضا دیگر نباید داخل مخزن عمومی باشد.
       # تا وقتی Secret «KEYSTORE_JKS_B64» تعریف نشده، از فایل موقت داخل مخزن استفاده
       # می‌شود تا CI نشکند؛ پس از تعریف Secret، فایل از مخزن حذف خواهد شد.
-      - name: Restore signing keystore from Secret (یا فایل موقت)
+      - name: Restore or create signing keystore
         env:
           KEYSTORE_JKS_B64: ${{ secrets.KEYSTORE_JKS_B64 }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
         run: |
+          mkdir -p signing
           if [ -n "$KEYSTORE_JKS_B64" ]; then
             echo "$KEYSTORE_JKS_B64" | base64 -d > signing/badkhan-release.jks
-            echo "کیستور از Secret بازگردانی شد"
+            echo "کیستور امضا از Secret بازگردانی شد ✓"
+          elif [ -f signing/badkhan-release.jks ]; then
+            echo "استفاده از کیستور موجود در مخزن"
           else
-            echo "⚠ Secret KEYSTORE_JKS_B64 تعریف نشده — استفاده از فایل داخل مخزن (موقت)"
+            echo "⚠ Secret KEYSTORE_JKS_B64 تعریف نشده — ساخت کیستور موقت برای بیلد CI (برای انتشار در کافه‌بازار حتماً KEYSTORE_JKS_B64 را در Secrets تنظیم کنید)"
+            STORE_PW="${KEYSTORE_STORE_PASSWORD:-BadkhanRelease2026}"
+            KEY_PW="${KEYSTORE_KEY_PASSWORD:-BadkhanRelease2026}"
+            keytool -genkeypair -noprompt \
+              -keystore signing/badkhan-release.jks \
+              -storetype JKS \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias badkhan \
+              -storepass "$STORE_PW" \
+              -keypass "$KEY_PW" \
+              -dname "CN=Badkhan, OU=App, O=Badkhan, L=Tehran, S=Tehran, C=IR"
           fi
 
       - name: Set up JDK 17
@@ -37,14 +54,12 @@ jobs:
       - name: Setup Gradle with cache
         uses: gradle/actions/setup-gradle@v4
 
-      # نسخهٔ ۱.۱۱.۳۱ — پایهٔ اعتماد: تست‌های خودکار تبدیل تاریخ پیش از هر ساخت.
-      # با شکست هر تست، APK ساخته و منتشر نمی‌شود.
-      - name: Run unit tests (تبدیل تاریخ + رمز پنل ادمین — پایهٔ اعتماد)
+      - name: Run public unit tests
         run: |
           chmod +x gradlew
-          ./gradlew :app:testPublicReleaseUnitTest :app:testAdminReleaseUnitTest --stacktrace
+          ./gradlew :app:testReleaseUnitTest --stacktrace
 
-      - name: Upload test report (فقط هنگام شکست)
+      - name: Upload test report on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -52,40 +67,66 @@ jobs:
           path: app/build/reports/tests/
           if-no-files-found: ignore
 
-      # نسخهٔ ۱.۱۱.۳۰ — دو فلاور:
-      #   public : نسخهٔ کاربران (بدون پنل مدیریت/توکن/رمز) → Release عمومی
-      #   admin  : نسخهٔ شخصی مدیر (پنل کامل) → فقط artifact خصوصی گیت‌هاب
-      - name: Build release APKs (امضای ثابت — قابل به‌روزرسانی روی نسخهٔ قبلی)
+      - name: Build public release APK
         env:
           KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
           KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew :app:assemblePublicRelease :app:assembleAdminRelease --stacktrace
+          ./gradlew :app:assembleRelease --stacktrace
 
       - name: Upload public APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: PersianCalendar-public-apk
-          path: app/build/outputs/apk/public/release/*.apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
-      - name: Upload admin APK artifact (فقط برای مدیر — وارد Release نمی‌شود)
+      - name: Switch CI runner workspace to admin sourceSet
+        run: |
+          python3 -c '
+          from pathlib import Path
+          p = Path("app/build.gradle.kts")
+          txt = p.read_text(encoding="utf-8")
+          old = "        getByName(\"main\") {\n            java.srcDir(\"src/public/java\")\n        }"
+          new = (
+              "        getByName(\"main\") {\n"
+              "            java.srcDir(\"src/admin/java\")\n"
+              "        }\n"
+              "        getByName(\"test\") {\n"
+              "            java.srcDir(\"src/testAdmin/java\")\n"
+              "        }"
+          )
+          assert old in txt, "Expected main sourceSet block not found"
+          p.write_text(txt.replace(old, new, 1), encoding="utf-8")
+          '
+          mkdir -p app/src/release/res/values
+          cp app/src/admin/res/values/colors.xml app/src/release/res/values/colors.xml
+          cp app/src/admin/res/values/strings.xml app/src/release/res/values/strings.xml
+          rm -rf app/build/outputs/apk/release
+
+      - name: Run admin unit tests & build admin APK
+        env:
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:testReleaseUnitTest :app:assembleRelease --stacktrace
+
+      - name: Upload admin APK artifact (فقط برای مدیر — وارد Release عمومی نمی‌شود)
         uses: actions/upload-artifact@v4
         with:
           name: PersianCalendar-admin-apk
-          path: app/build/outputs/apk/admin/release/*.apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
   release:
-    name: Attach APK to GitHub Release
+    name: Attach public APK to GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      # نسخهٔ ۱.۱۱.۳۰: به Release فقط APK نسخهٔ public (کاربران) پیوست می‌شود
       - name: Download public APK
         uses: actions/download-artifact@v4
         with:

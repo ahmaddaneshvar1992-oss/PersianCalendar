@@ -2,6 +2,7 @@ package ir.persiancalendar.app
 
 import android.app.Activity
 import android.app.Application
+import ir.persiancalendar.app.billing.BazaarBillingManager
 import ir.persiancalendar.app.billing.BillingManager
 import ir.persiancalendar.app.di.AppContainer
 import ir.persiancalendar.app.notifications.AlarmScheduler
@@ -32,6 +33,7 @@ class PersianCalendarApp : Application(), Application.ActivityLifecycleCallbacks
         // اتصال به فروشگاه برای خرید/بازگردانی «عضویت ویژه»
         // (هیچ‌وقت استثنا نمی‌فرستد — روی گوشی‌های بدون گوگل‌پلی هم امن است)
         runCatching { BillingManager.start(this) }
+        runCatching { BazaarBillingManager.start(this) }
 
         // زمان‌بندی‌های اولیه: تیک روزانه، اوقات شرعی، یادآوری رویدادها و موتور یادآور عمومی
         CoroutineScope(Dispatchers.IO).launch {

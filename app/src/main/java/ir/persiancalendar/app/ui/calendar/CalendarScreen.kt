@@ -1,9 +1,13 @@
 package ir.persiancalendar.app.ui.calendar
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,9 +15,14 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,14 +40,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Today
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +62,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,11 +73,19 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.persiancalendar.app.R
@@ -68,34 +94,42 @@ import ir.persiancalendar.app.core.calendar.CalendarConverter
 import ir.persiancalendar.app.core.calendar.JalaliDate
 import ir.persiancalendar.app.core.calendar.PersianText
 import ir.persiancalendar.app.core.events.HolidayRepository
+import ir.persiancalendar.app.core.prayer.Cities
 import ir.persiancalendar.app.data.db.EventEntity
 import ir.persiancalendar.app.data.model.EventRepetition
 import ir.persiancalendar.app.data.model.RepeatType
 import ir.persiancalendar.app.data.prefs.AppSettings
+import ir.persiancalendar.app.data.prefs.HomeCardId
+import ir.persiancalendar.app.data.prefs.HomeLayoutLogic
+import ir.persiancalendar.app.di.AppContainer
 import ir.persiancalendar.app.ui.components.AdsFeedSection
 import ir.persiancalendar.app.ui.components.BirthdayCard
+import ir.persiancalendar.app.ui.components.CityPickerDialog
+import ir.persiancalendar.app.ui.components.EventCountdownsCard
+import ir.persiancalendar.app.ui.components.FastingCard
+import ir.persiancalendar.app.ui.components.GoldOrnamentDividerLabel
+import ir.persiancalendar.app.ui.components.HomeLayoutSheet
+import ir.persiancalendar.app.ui.components.MosqueSilhouetteCanvas
+import ir.persiancalendar.app.ui.components.SectionCard
+import ir.persiancalendar.app.ui.components.ShamsehStarIcon
+import ir.persiancalendar.app.ui.components.drawShamsehLatticeWatermark
 import ir.persiancalendar.app.ui.prayer.PrayerTimesCard
-import ir.persiancalendar.app.ui.theme.eventDotColor
+import ir.persiancalendar.app.ui.theme.PersianGoldBright
+import ir.persiancalendar.app.ui.theme.PersianGoldDeep
+import ir.persiancalendar.app.ui.theme.PersianGoldOnPrimary
 import ir.persiancalendar.app.ui.theme.eventDotColor
 import ir.persiancalendar.app.ui.theme.holidayColor
+import ir.persiancalendar.app.ui.theme.persianGoldColor
+import ir.persiancalendar.app.ui.theme.successEmeraldColor
+import ir.persiancalendar.app.weather.WeatherRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
- * صفحه تقویم: نمایش ماهانه و هفتگی شمسی.
- *
- * نسخهٔ ۱.۱۱.۳۹ (درخواست کاربر: «انتخابگر سریع سال و ماه» + «نمای ماهانهٔ بهبودیافته»):
- *  - ضربه روی کارت سربرگ، bottom sheet انتخابگر سال و ماه را باز می‌کند
- *    (MonthYearPickerSheet) — به‌جای دیالوگ قدیمی سه فهرستی که برای
- *    یادآور/تولد/راه‌اندازی همچنان سر جایش است.
- *  - نمای ماهانه روی HorizontalPager ماه‌ها سوار شد: کشیدن افقی نرم بین
- *    ماه‌ها، بارگذاری تنبل ماه‌های مجاور با کش و ارتفاع ثابت ۶ ردیفه
- *    (ماه‌های ۵ و ۶ ردیفی بدون پرش بصری).
- *  - خانه‌های روز: عدد شمسی درشت، زیرعدد اختیاری میلادی/قمری (تنظیمات)،
- *    حداکثر ۳ نقطهٔ رنگی رویداد، تعطیل قرمز، جمعه با رنگ تعطیلات،
- *    امروز با حلقه، روز انتخاب‌شده با دایرهٔ پر و ناحیهٔ لمسی ≥۴۸dp.
- *  - دکمهٔ شناور «امروز» فقط وقتی کاربر از ماه جاری دور شده دیده می‌شود.
- * نمای هفتگی، پنل جزئیات روز و کارت‌های زیر تقویم دست‌نخورده ماندند.
+ * صفحه تقویم لوکس سرمه‌ای‌طلایی مطابق تصاویر مرجع:
+ * هدر شمسه‌دار گرادیانی، جدول ماهانه با هاله طلایی امروز، نوار سه‌گانه و کارت آب‌وهوا،
+ * مناسبت‌ها با برچسب و نوار اوقات شرعی.
  */
 @Composable
 fun CalendarScreen(
@@ -105,16 +139,12 @@ fun CalendarScreen(
     persianDigits: Boolean,
     showHijri: Boolean,
     onOpenPrayer: () -> Unit = {},
-    adsRefresh: Int = 0, // نسخهٔ ۱.۱۱.۲۱: بازسازی کارت‌ها پس از sync خوراک راه‌دور/پنل مدیریت
-    // نسخهٔ ۱.۱۱.۳۵: مقصدهای داخلی آیتم‌های تبلیغ فید — فقط کلیدهای لیست‌سفید
-    // (AdsFeedPolicy.INTERNAL_TARGETS) از این مسیر به تب/صفحهٔ خودشان می‌روند
+    adsRefresh: Int = 0,
     onOpenInternal: (String) -> Unit = {},
-    // ---------- نسخهٔ ۱.۱۱.۴۰ (کار ۳): پنل جزئیات روز ----------
-    // ضربه روی روز → انتخاب + پنل پایین‌کش؛ نگه‌داشتن روز → مستقیم «رویداد جدید»
-    // با همان تاریخ؛ ویرایش رویداد از داخل پنل/agenda هم به همین‌ها می‌رسد
     onAddEvent: (JalaliDate) -> Unit = {},
     onEditEvent: (EventEntity) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val todayG = LocalDate.now()
     val todayJ = CalendarConverter.gregorianToJalali(todayG.year, todayG.monthValue, todayG.dayOfMonth)
 
@@ -122,18 +152,35 @@ fun CalendarScreen(
     var viewJm by remember { mutableStateOf(todayJ.month) }
     var mode by remember { mutableStateOf("ماه") }
     var showMonthPicker by remember { mutableStateOf(false) }
+    var showCityPicker by remember { mutableStateOf(false) }
+    var showHomeLayoutSheet by remember { mutableStateOf(false) }
     var selectedJalali by remember { mutableStateOf(todayJ) }
-    // ---------- پنل جزئیات روز (۱.۱۱.۴۰ — کار ۳) ----------
     var daySheetFor by remember { mutableStateOf<JalaliDate?>(null) }
 
-    // ---------- نمای ماهانهٔ بهبودیافته (۱.۱۱.۳۹): Pager ماه‌ها ----------
-    // هر ماه یک صفحه؛ صفحهٔ آغازین = ماه امروز؛ مجموع صفحات = بازهٔ موتور تقویم
+    // هواشناسی واقعی Open-Meteo با کش فوری
+    var weatherData by remember(settings.cityIndex) {
+        mutableStateOf(
+            WeatherRepository.cached(context)?.takeIf { it.cityIndex == settings.cityIndex }
+        )
+    }
+    var weatherRefreshTick by remember { mutableIntStateOf(0) }
+    var weatherLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(settings.cityIndex, weatherRefreshTick) {
+        weatherLoading = true
+        val fetched = WeatherRepository.current(
+            context,
+            settings.cityIndex,
+            force = weatherRefreshTick > 0
+        )
+        if (fetched != null) weatherData = fetched
+        weatherLoading = false
+    }
+
     val pagerState = rememberPagerState(
         initialPage = MonthYearPickerLogic.pageOf(todayJ.year, todayJ.month)
     ) { MonthYearPickerLogic.PAGE_COUNT }
     val scope = rememberCoroutineScope()
 
-    // صفحهٔ تثبیت‌شدهٔ Pager → (سال، ماه) سربرگ و مناسبت‌های ماه
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
             viewJy = MonthYearPickerLogic.yearOfPage(page)
@@ -141,12 +188,16 @@ fun CalendarScreen(
         }
     }
 
+    val headerJy = if (mode == "هفته") selectedJalali.year else viewJy
+    val headerJm = if (mode == "هفته") selectedJalali.month else viewJm
+
     fun goToMonth(jy: Int, jm: Int) {
         val target = MonthYearPickerLogic.pageOf(jy, jm)
+        if (mode == "هفته") {
+            selectedJalali = JalaliDate(jy, jm, 1)
+        }
         scope.launch {
             runCatching {
-                // پرش‌های همسایه با انیمیشن کوتاه؛ پرش‌های بزرگِ انتخابگر (مثلاً
-                // چند ده ماه) بدون انیمیشن طولانی و در همان لحظه
                 if (kotlin.math.abs(target - pagerState.currentPage) > 3) {
                     pagerState.scrollToPage(target)
                 } else {
@@ -157,181 +208,343 @@ fun CalendarScreen(
     }
 
     fun goToPrevMonth() {
-        val page = (MonthYearPickerLogic.pageOf(viewJy, viewJm) - 1).coerceAtLeast(0)
+        val basePage = if (mode == "هفته") {
+            MonthYearPickerLogic.pageOf(headerJy, headerJm)
+        } else {
+            pagerState.targetPage
+        }
+        val page = (basePage - 1).coerceAtLeast(0)
         goToMonth(MonthYearPickerLogic.yearOfPage(page), MonthYearPickerLogic.monthOfPage(page))
     }
 
     fun goToNextMonth() {
-        val page = (MonthYearPickerLogic.pageOf(viewJy, viewJm) + 1)
-            .coerceAtMost(MonthYearPickerLogic.PAGE_COUNT - 1)
+        val basePage = if (mode == "هفته") {
+            MonthYearPickerLogic.pageOf(headerJy, headerJm)
+        } else {
+            pagerState.targetPage
+        }
+        val page = (basePage + 1).coerceAtMost(MonthYearPickerLogic.PAGE_COUNT - 1)
         goToMonth(MonthYearPickerLogic.yearOfPage(page), MonthYearPickerLogic.monthOfPage(page))
     }
+
+    val selG = remember(selectedJalali) {
+        CalendarConverter.jalaliToGregorian(selectedJalali.year, selectedJalali.month, selectedJalali.day)
+    }
+    val selGDate = remember(selG) { LocalDate.of(selG.year, selG.month, selG.day) }
+    val selHijri = remember(selectedJalali) {
+        CalendarConverter.hijriFromJalali(selectedJalali.year, selectedJalali.month, selectedJalali.day)
+    }
+
+    val weekdayName = PersianText.weekDays.getOrElse(PersianText.weekdayIndexSat0(selGDate)) { "" }
+    val selDayStr = if (persianDigits) PersianText.toPersianDigits(selectedJalali.day.toString())
+    else selectedJalali.day.toString()
+    val selYearStr = if (persianDigits) PersianText.toPersianDigits(selectedJalali.year.toString())
+    else selectedJalali.year.toString()
+    val selMonthName = PersianText.jalaliMonths.getOrElse(selectedJalali.month - 1) { "" }
+
+    val hijriLine = remember(selHijri, persianDigits) {
+        val d = if (persianDigits) PersianText.toPersianDigits(selHijri.day.toString()) else selHijri.day.toString()
+        val y = if (persianDigits) PersianText.toPersianDigits(selHijri.year.toString()) else selHijri.year.toString()
+        val m = PersianText.hijriMonths.getOrElse(selHijri.month - 1) { "" }
+        "$d $m $y هجری قمری"
+    }
+    val gregorianLine = remember(selG, persianDigits) {
+        val d = if (persianDigits) PersianText.toPersianDigits(selG.day.toString()) else selG.day.toString()
+        val y = if (persianDigits) PersianText.toPersianDigits(selG.year.toString()) else selG.year.toString()
+        val m = PersianText.gregorianMonthsFa.getOrElse(selG.month - 1) { "" }
+        "$d $m $y"
+    }
+
+    val gold = persianGoldColor()
+    val surfaceLow = MaterialTheme.colorScheme.surfaceContainerLow
+    val surfaceMid = MaterialTheme.colorScheme.surfaceContainer
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val city = Cities.list[settings.cityIndex.coerceIn(0, Cities.list.size - 1)]
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(12.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        // ---------- سرصفحه ----------
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer
-            ),
-            shape = RoundedCornerShape(20.dp),
+        // ---------- ۱. هدر شمسه‌دار ماه و سال مطابق تصاویر مرجع ۱ و ۴ ----------
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            border = BorderStroke(1.dp, gold.copy(alpha = 0.28f)),
+            color = Color.Transparent,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier.padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                primaryContainer.copy(alpha = 0.85f),
+                                surfaceLow
+                            )
+                        )
+                    )
+                    .drawBehind {
+                        drawShamsehLatticeWatermark(
+                            color = gold,
+                            centerOffset = Offset(size.width * 0.08f, size.height * 0.24f),
+                            radius = size.minDimension * 0.48f
+                        )
+                        drawShamsehLatticeWatermark(
+                            color = gold,
+                            centerOffset = Offset(size.width * 0.92f, size.height * 0.24f),
+                            radius = size.minDimension * 0.48f
+                        )
+                    }
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                IconButton(
-                    onClick = { goToPrevMonth() },
-                    enabled = MonthYearPickerLogic.canGoToPrevMonth(viewJy, viewJm)
+                ShamsehStarIcon(color = gold, size = 24.dp, strokeWidth = 1.6.dp)
+                Spacer(Modifier.height(4.dp))
+
+                // ردیف عنوان ماه/سال + دکمه‌های گرد راست و چپ
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = stringResource(R.string.picker_prev_month),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+                    IconButton(
+                        onClick = { goToPrevMonth() },
+                        enabled = MonthYearPickerLogic.canGoToPrevMonth(headerJy, headerJm),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(surfaceMid.copy(alpha = 0.72f))
+                            .border(1.dp, gold.copy(alpha = 0.28f), CircleShape)
+                            .testTag("prev_month_button")
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.picker_prev_month),
+                            tint = gold
+                        )
+                    }
+
+                    val openPickerLabel = stringResource(R.string.header_open_picker_hint)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(
+                                onClickLabel = openPickerLabel,
+                                role = Role.Button
+                            ) { showMonthPicker = true }
+                            .padding(vertical = 2.dp, horizontal = 6.dp)
+                            .testTag("month_year_header"),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = PersianText.monthYear(headerJy, headerJm, persianDigits),
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontSize = 29.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = gold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                Icons.Filled.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = gold.copy(alpha = 0.85f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = { goToNextMonth() },
+                        enabled = MonthYearPickerLogic.canGoToNextMonth(headerJy, headerJm),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(surfaceMid.copy(alpha = 0.72f))
+                            .border(1.dp, gold.copy(alpha = 0.28f), CircleShape)
+                            .testTag("next_month_button")
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = stringResource(R.string.picker_next_month),
+                            tint = gold
+                        )
+                    }
                 }
-                val openPickerLabel = stringResource(R.string.header_open_picker_hint)
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(onClickLabel = openPickerLabel) { showMonthPicker = true },
-                    horizontalAlignment = Alignment.CenterHorizontally
+
+                Spacer(Modifier.height(6.dp))
+
+                // جداکننده طلایی ستاره‌دار با تاریخ کامل روز انتخاب‌شده (مطابق تصویر مرجع ۱)
+                GoldOrnamentDividerLabel(
+                    text = "$weekdayName $selDayStr $selMonthName $selYearStr",
+                    goldColor = gold,
+                    textColor = MaterialTheme.colorScheme.onSurface
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                // کپسول شفاف شمسی + قمری / میلادی (مطابق تصویر مرجع ۱)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                    modifier = Modifier.fillMaxWidth(0.92f)
                 ) {
-                    Text(
-                        text = PersianText.monthYear(viewJy, viewJm, persianDigits),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Text(
-                        text = "برای جابه‌جایی سریع ضربه بزنید",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-                    )
-                }
-                IconButton(
-                    onClick = { goToNextMonth() },
-                    enabled = MonthYearPickerLogic.canGoToNextMonth(viewJy, viewJm)
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = stringResource(R.string.picker_next_month),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "$selDayStr $selMonthName  •  $selYearStr هجری شمسی",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = if (showHijri) "$hijriLine  •  $gregorianLine" else gregorianLine,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
 
-        // ---------- حالت نمایش ----------
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = mode == "ماه",
-                onClick = { mode = "ماه" },
-                label = { Text("ماهانه") }
-            )
-            FilterChip(
-                selected = mode == "هفته",
-                onClick = { mode = "هفته" },
-                label = { Text("هفتگی") }
-            )
+        // ---------- ۲. نوار حالت نمایش + دکمهٔ «امروز» ----------
+        val showTodayAction = if (mode == "ماه") {
+            MonthGridLogic.isAwayFromCurrentMonth(viewJy, viewJm, todayJ.year, todayJ.month) ||
+                selectedJalali != todayJ
+        } else {
+            selectedJalali != todayJ
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    ModeSegmentButton(
+                        label = "ماهانه",
+                        selected = mode == "ماه",
+                        modifier = Modifier.testTag("mode_month_chip"),
+                        onClick = {
+                            mode = "ماه"
+                            val target = MonthYearPickerLogic.pageOf(selectedJalali.year, selectedJalali.month)
+                            scope.launch {
+                                runCatching { pagerState.scrollToPage(target) }
+                            }
+                        }
+                    )
+                    ModeSegmentButton(
+                        label = "هفتگی",
+                        selected = mode == "هفته",
+                        modifier = Modifier.testTag("mode_week_chip"),
+                        onClick = { mode = "هفته" }
+                    )
+                }
+            }
+
             Spacer(Modifier.weight(1f))
-            // ---------- دکمه بازگشت به امروز (نسخه ۱.۶) — فقط در نمای هفتگی ----------
-            // (در نمای ماهانه، دکمهٔ شناور «امروز» جای آن را گرفته — ۱.۱۱.۳۹)
-            // فقط وقتی کاربر در ماه/روزی غیر از امروز است نمایان می‌شود و با رنگ پر و پالس نرم جلب توجه می‌کند
-            val awayFromToday = viewJy != todayJ.year || viewJm != todayJ.month ||
-                    selectedJalali != todayJ
-            if (mode == "هفته" && awayFromToday) {
-                Button(
+
+            val todayFabCd = stringResource(R.string.today_fab_cd)
+            AnimatedVisibility(
+                visible = showTodayAction,
+                enter = fadeIn() + scaleIn(initialScale = 0.92f),
+                exit = fadeOut() + scaleOut(targetScale = 0.92f)
+            ) {
+                FilledTonalButton(
                     onClick = {
-                        viewJy = todayJ.year; viewJm = todayJ.month; selectedJalali = todayJ
+                        selectedJalali = todayJ
+                        goToMonth(todayJ.year, todayJ.month)
                     },
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    modifier = Modifier.padding(end = 4.dp)
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("today_jump_button")
+                        .semantics { contentDescription = todayFabCd }
                 ) {
                     Icon(
-                        Icons.Filled.Refresh,
+                        Icons.Filled.Today,
                         contentDescription = null,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Text("برو به امروز", style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        stringResource(R.string.today_fab),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, gold.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { showHomeLayoutSheet = true }
+                    .testTag("customize_home_layout_button")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.Tune,
+                        contentDescription = "شخصی‌سازی کارت‌های صفحه اصلی",
+                        tint = gold,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
 
+        // ---------- ۳. جدول تقویم ماهانه / هفتگی با هاله طلایی ----------
         if (mode == "ماه") {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                MonthPagerGrid(
-                    pagerState = pagerState,
-                    todayJ = todayJ,
-                    events = events,
-                    holidayRepo = holidayRepo,
-                    settings = settings,
-                    persianDigits = persianDigits,
-                    selected = selectedJalali,
-                    onDayClick = {
-                        // نسخهٔ ۱.۱۱.۴۰ (درخواست کاربر — کار ۳): ضربه روز را انتخاب
-                        // می‌کند و پنل جزئیات همان روز را از پایین باز می‌کند
-                        selectedJalali = it
-                        daySheetFor = it
-                    },
-                    onDayLongClick = {
-                        // نسخهٔ ۱.۱۱.۴۰ (درخواست کاربر): نگه‌داشتن روز، مستقیم
-                        // صفحهٔ «رویداد جدید» با همان تاریخ را باز می‌کند
-                        selectedJalali = it
-                        onAddEvent(it)
-                    }
-                )
-                // ---------- دکمهٔ شناور «امروز» (۱.۱۱.۳۹) ----------
-                // فقط وقتی کاربر از ماه جاری دور شده نمایش داده می‌شود
-                val showTodayFab = MonthGridLogic.isAwayFromCurrentMonth(
-                    viewJy, viewJm, todayJ.year, todayJ.month
-                )
-                val todayFabCd = stringResource(R.string.today_fab_cd)
-                // فراخوانی کاملاً مؤلف‌شده: این نقطه هم در محدودهٔ Column بیرونی است
-                // هم Box داخلی؛ Kotlin 2.0 در این حالت نسخهٔ ColumnScope را با
-                // implicit receiver غیرداخلی رد می‌کند — نسخهٔ سطح‌بالا فراخوانی می‌شود
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showTodayFab,
-                    enter = fadeIn() + slideInVertically { it / 2 },
-                    exit = fadeOut() + slideOutVertically { it / 2 },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 10.dp)
-                ) {
-                    ExtendedFloatingActionButton(
-                        text = { Text(stringResource(R.string.today_fab)) },
-                        icon = {
-                            Icon(
-                                Icons.Filled.Today,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        onClick = {
-                            goToMonth(todayJ.year, todayJ.month)
-                            selectedJalali = todayJ
-                        },
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.semantics { contentDescription = todayFabCd }
-                    )
+            MonthPagerGrid(
+                pagerState = pagerState,
+                todayJ = todayJ,
+                events = events,
+                holidayRepo = holidayRepo,
+                settings = settings,
+                persianDigits = persianDigits,
+                selected = selectedJalali,
+                onDayClick = {
+                    selectedJalali = it
+                },
+                onDayLongClick = {
+                    selectedJalali = it
+                    onAddEvent(it)
                 }
-            }
+            )
         } else {
-            // ---------- نمای هفتگی بهبودیافته — نسخهٔ ۱.۱۱.۴۰ (کار ۴) ----------
             WeekAgendaView(
                 todayJ = todayJ,
                 events = events,
@@ -341,9 +554,7 @@ fun CalendarScreen(
                 selected = selectedJalali,
                 onDaySelect = { selectedJalali = it },
                 onDayTap = {
-                    // ضربه روی روز نوار هفته → انتخاب + پنل جزئیات (هماهنگ با ماه)
                     selectedJalali = it
-                    daySheetFor = it
                 },
                 onDayLongClick = {
                     selectedJalali = it
@@ -353,90 +564,183 @@ fun CalendarScreen(
             )
         }
 
-        // ---------- کارت «ذکر امروز» — نسخهٔ ۱.۱۱.۴۹ (درخواست کاربر: «پایین تقویم مثل عکس») ----------
-        // جای کارت از زیر سربرگ به پایین تقویم منتقل شد: درست زیر شبکهٔ ماه/نمای
-        // هفته و پیش از کارت‌های روز و تبلیغ‌ها؛ خاموش‌کردن از بخش نمایش مثل قبل
-        if (settings.showWeekdayAzkar) {
-            Spacer(Modifier.height(8.dp))
-            TodayAzkarCard(todayG = todayG)
+        Spacer(Modifier.height(10.dp))
+
+        // ---------- ۴ تا ۸: کارت‌های صفحه اصلی با ترتیب و نمایش قابل شخصی‌سازی ----------
+        val orderedCardIds = remember(settings.homeCardOrder) {
+            HomeLayoutLogic.parseOrder(settings.homeCardOrder)
+        }
+        val hiddenCardIds = remember(settings.homeCardsHidden) {
+            HomeLayoutLogic.parseHidden(settings.homeCardsHidden)
+        }
+        val visibleCards = remember(orderedCardIds, hiddenCardIds, settings) {
+            orderedCardIds.filter { HomeLayoutLogic.isCardVisible(it, hiddenCardIds, settings) }
+        }
+        val isAdFree by remember(context) {
+            AppContainer.accountRepo(context).isPremium
+        }.collectAsState(initial = false)
+        val monthCardRenderedInLoop = HomeCardId.MONTH_OCCASIONS in visibleCards
+
+        visibleCards.forEach { cardId ->
+            if (cardId == HomeCardId.MONTH_OCCASIONS) {
+                Spacer(Modifier.height(10.dp))
+                AdsFeedSection(
+                    refreshKey = adsRefresh,
+                    isAdFree = isAdFree,
+                    onOpenInternal = onOpenInternal
+                )
+            }
+
+            when (cardId) {
+                HomeCardId.WEATHER_TRIO -> {
+                    Spacer(Modifier.height(10.dp))
+                    val dayOcc = remember(selectedJalali, selGDate, holidayRepo) {
+                        holidayRepo.occasionsFor(selectedJalali, selGDate)
+                    }
+                    val isSelHoliday = remember(selectedJalali, selGDate, holidayRepo) {
+                        holidayRepo.isHoliday(selectedJalali, selGDate)
+                    }
+                    TrioDayGlanceCard(
+                        cityName = city.name,
+                        provinceName = city.province,
+                        gregorianLine = gregorianLine,
+                        hijriTitle = if (showHijri) {
+                            val d = if (persianDigits) PersianText.toPersianDigits(selHijri.day.toString()) else selHijri.day.toString()
+                            val m = PersianText.hijriMonths.getOrElse(selHijri.month - 1) { "" }
+                            "$d $m"
+                        } else "ذکر امروز",
+                        hijriSub = dayOcc.firstOrNull { !it.isHoliday }?.title
+                            ?: stringResource(WeekdayAzkar.resOfDay(selGDate)),
+                        isHoliday = isSelHoliday,
+                        holidaySub = dayOcc.firstOrNull { it.isHoliday }?.title
+                            ?: dayOcc.firstOrNull()?.title
+                            ?: if (PersianText.weekdayIndexSat0(selGDate) == 6) "جمعه (تعطیل هفتگی)" else "روز عادی",
+                        onCityClick = { showCityPicker = true }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    LiveWeatherCard(
+                        cityName = city.name,
+                        weather = weatherData,
+                        loading = weatherLoading,
+                        persianDigits = persianDigits,
+                        onRefresh = { weatherRefreshTick++ }
+                    )
+                }
+
+                HomeCardId.FASTING -> {
+                    Spacer(Modifier.height(10.dp))
+                    FastingCard(
+                        settings = settings,
+                        persianDigits = persianDigits
+                    )
+                }
+
+                HomeCardId.PINNED_EVENTS -> {
+                    val hasPinned = remember(events) { events.any { it.isPinned } }
+                    if (hasPinned) {
+                        Spacer(Modifier.height(10.dp))
+                        EventCountdownsCard(
+                            events = events,
+                            persianDigits = persianDigits,
+                            onEditEvent = onEditEvent,
+                            onUnpinEvent = { e ->
+                                scope.launch(Dispatchers.IO) {
+                                    AppContainer.eventDao(context).update(e.copy(isPinned = false))
+                                }
+                            }
+                        )
+                    }
+                }
+
+                HomeCardId.OCCASIONS -> {
+                    Spacer(Modifier.height(12.dp))
+                    SelectedDayOccasions(
+                        selected = selectedJalali,
+                        events = events,
+                        holidayRepo = holidayRepo,
+                        persianDigits = persianDigits,
+                        onOpenDetails = { daySheetFor = selectedJalali }
+                    )
+                }
+
+                HomeCardId.PRAYER -> {
+                    Spacer(Modifier.height(12.dp))
+                    PrayerTimesCard(
+                        settings = settings,
+                        persianDigits = persianDigits,
+                        selectedDate = selGDate,
+                        onOpenPrayer = onOpenPrayer
+                    )
+                }
+
+                HomeCardId.AZKAR -> {
+                    Spacer(Modifier.height(10.dp))
+                    TodayAzkarCard(todayG = todayG)
+                }
+
+                HomeCardId.BIRTHDAY -> {
+                    Spacer(Modifier.height(10.dp))
+                    BirthdayCard(settings = settings)
+                }
+
+                HomeCardId.MONTH_OCCASIONS -> {
+                    Spacer(Modifier.height(10.dp))
+                    MonthOccasions(
+                        jy = headerJy,
+                        jm = headerJm,
+                        holidayRepo = holidayRepo,
+                        persianDigits = persianDigits
+                    )
+                }
+            }
         }
 
-        Spacer(Modifier.height(10.dp))
-
-        // ---------- تبلیغات مدیریت‌شده (tile + بنر بدون ×) — نسخهٔ ۱.۱۱.۳۵ (درخواست کاربر: کار ۱) ----------
-        // جای قرارگیری: زیر جدول تقویم، بالای کارت‌های «روز تولد/مناسبت‌های روز».
-        // کاربر هیچ راهی برای پنهان‌کردن ندارد (بدون × و بدون ⋮)؛ فقط مدیر با فید
-        // امضاشده (sequence بالاتر) آیتم‌ها را اضافه/ویرایش/حذف می‌کند و فهرست کامل
-        // جایگزین می‌شود. برچسب «تبلیغ» روی هر آیتم؛ لینک https/مقصد داخلی لیست‌سفید.
-        AdsFeedSection(
-            refreshKey = adsRefresh,
-            onOpenInternal = onOpenInternal
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        // ---------- کارت «روز تولد شما» — نسخهٔ ۱.۱۱.۳۴ (درخواست کاربر) ----------
-        // شمارش معکوس تولد بعدی (روز/ساعت/دقیقه با ارقام فارسی) + نوار پیشرفت؛
-        // قاعدهٔ ۳۰ اسفند و پیام ویژهٔ تولد؛ فقط دادهٔ محلی — هرگز به شبکه نمی‌رود.
-        if (settings.birthdayCardVisible) {
-            BirthdayCard(settings = settings)
+        if (!monthCardRenderedInLoop) {
             Spacer(Modifier.height(10.dp))
+            AdsFeedSection(
+                refreshKey = adsRefresh,
+                isAdFree = isAdFree,
+                onOpenInternal = onOpenInternal
+            )
         }
 
-        // ---------- مناسبت‌های روز انتخاب‌شده — نسخه ۱.۱۱.۷ (درخواست کاربر) ----------
-        // با لمس هر روز تقویم، مناسبت‌های همان روز با همان فرم «مناسبت‌های این ماه»
-        // (شماره روز + عنوان مناسبت‌ها) همین‌جا زیر تقویم دیده می‌شود.
-        SelectedDayOccasions(
-            selected = selectedJalali,
-            events = events,
-            holidayRepo = holidayRepo,
-            persianDigits = persianDigits
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        // ---------- کارت اوقات شرعی — نسخه ۱.۱۰: پایین صفحه اصلی تقویم، پیش از مناسبت‌های ماه (مطابق عکس) ----------
-        // نسخهٔ ۱.۱۱.۱۶ (درخواست کاربر): با لمس هر روز، اوقات شرعی همان روز نمایش داده می‌شود
-        PrayerTimesCard(
-            settings = settings,
-            persianDigits = persianDigits,
-            selectedDate = CalendarConverter.jalaliToGregorian(
-                selectedJalali.year, selectedJalali.month, selectedJalali.day
-            ).let { LocalDate.of(it.year, it.month, it.day) },
-            onOpenPrayer = onOpenPrayer
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        // ---------- مناسبت‌های ماه ----------
-        Text("مناسبت‌های این ماه", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(6.dp))
-        MonthOccasions(jy = viewJy, jm = viewJm, holidayRepo = holidayRepo, persianDigits = persianDigits)
-
-        Spacer(Modifier.height(8.dp))
-        // بنر از نسخه ۱.۴ به نوار پایین اسکفولد منتقل شد (محدوده تبلیغات — جای منوی قبلی)
-        // نکته نسخه ۱.۱۰: کارت اوقات شرعی (نوار افقی ۸ وقت مطابق عکس) به پایین صفحه اصلی تقویم، پیش از مناسبت‌های ماه بازگشت
+        Spacer(Modifier.height(18.dp))
     }
 
     if (showMonthPicker) {
         MonthYearPickerSheet(
-            viewJy = viewJy,
-            viewJm = viewJm,
+            viewJy = headerJy,
+            viewJm = headerJm,
             todayJy = todayJ.year,
             todayJm = todayJ.month,
             persianDigits = persianDigits,
             onDismiss = { showMonthPicker = false },
             onPick = { jy, jm ->
                 showMonthPicker = false
-                // انتخاب ماه با انیمیشن کوتاه Pager به همان ماه می‌رود
                 goToMonth(jy, jm)
             }
         )
     }
 
-    // ---------- پنل جزئیات روز — نسخهٔ ۱.۱۱.۴۰ (کار ۳) ----------
-    // نیمه‌باز باز می‌شود؛ کشیدن به بالا تمام‌صفحه و کشیدن به پایین می‌بندد.
-    // «افزودن رویداد»/«ویرایش» پنل را می‌بندد و ویرایشگر رویداد (در MainScreen) باز می‌شود.
+    if (showCityPicker) {
+        CityPickerDialog(
+            cities = Cities.list,
+            selectedIndex = settings.cityIndex,
+            onDismiss = { showCityPicker = false },
+            onSelected = { idx ->
+                showCityPicker = false
+                scope.launch { AppContainer.settingsRepo(context).setCityIndex(idx) }
+            }
+        )
+    }
+
+    if (showHomeLayoutSheet) {
+        HomeLayoutSheet(
+            settings = settings,
+            onDismiss = { showHomeLayoutSheet = false }
+        )
+    }
+
     daySheetFor?.let { sheetDate ->
         DayDetailSheet(
             jalali = sheetDate,
@@ -460,45 +764,375 @@ fun CalendarScreen(
     }
 }
 
+@Composable
+private fun TrioDayGlanceCard(
+    cityName: String,
+    provinceName: String,
+    gregorianLine: String,
+    hijriTitle: String,
+    hijriSub: String,
+    isHoliday: Boolean,
+    holidaySub: String,
+    onCityClick: () -> Unit
+) {
+    val gold = persianGoldColor()
+    val emerald = successEmeraldColor()
+    val holiday = holidayColor()
+    SectionCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .padding(vertical = 10.dp, horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // ستون اول: شهر و میلادی
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onCityClick)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.LocationOn,
+                        contentDescription = null,
+                        tint = gold,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        cityName,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    gregorianLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Box(
+                Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .padding(vertical = 4.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            )
+
+            // ستون دوم: قمری / مناسبت
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Star,
+                        contentDescription = null,
+                        tint = gold,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        hijriTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    hijriSub,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Box(
+                Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .padding(vertical = 4.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            )
+
+            // ستون سوم: وضعیت تعطیل / کاری
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Eco,
+                        contentDescription = null,
+                        tint = if (isHoliday) holiday else emerald,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        if (isHoliday) "تعطیل رسمی" else "روز کاری",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isHoliday) holiday else emerald,
+                        maxLines = 1
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    holidaySub,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveWeatherCard(
+    cityName: String,
+    weather: WeatherRepository.WeatherData?,
+    loading: Boolean,
+    persianDigits: Boolean,
+    onRefresh: () -> Unit
+) {
+    val gold = persianGoldColor()
+    SectionCard(
+        modifier = Modifier
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(onClick = onRefresh)
+    ) {
+        if (weather == null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Filled.Air,
+                    contentDescription = null,
+                    tint = gold,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = if (loading) "در حال دریافت آب‌وهوای $cityName…" else "آب‌وهوای زنده $cityName — لمس برای دریافت",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    Icons.Filled.Refresh,
+                    contentDescription = "بروزرسانی هوا",
+                    tint = gold,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        } else {
+            val tempStr = if (persianDigits) PersianText.toPersianDigits(weather.temperature.toString())
+            else weather.temperature.toString()
+            val windStr = if (persianDigits) PersianText.toPersianDigits(weather.windKmh.toString())
+            else weather.windKmh.toString()
+            val updatedStr = WeatherRepository.updatedTimeText(weather)
+            val condLabel = WeatherRepository.labelOf(weather.code, weather.isDay)
+            val emoji = WeatherRepository.emojiOf(weather.code, weather.isDay)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1.25f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.size(46.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(text = emoji, fontSize = 24.sp)
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "$tempStr°",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = condLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "$cityName · $updatedStr",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Box(
+                    Modifier
+                        .width(1.dp)
+                        .fillMaxHeight()
+                        .padding(vertical = 4.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                )
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.Air,
+                        contentDescription = null,
+                        tint = gold,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "$windStr کیلومتر/ساعت",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "وزش باد",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeSegmentButton(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary
+        else Color.Transparent,
+        label = "modeBg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        label = "modeFg"
+    )
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(13.dp))
+            .background(bg)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .heightIn(min = 36.dp)
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = fg
+        )
+    }
+}
+
 /**
- * کارت کوچک «ذکر امروز» — نسخهٔ ۱.۱۱.۴۱ (درخواست کاربر)
- *
- * پایین شبکهٔ تقویم (از ۱.۱۱.۴۹ — پیش از آن زیر کارت تاریخ سربرگ بود):
- * عنوان کوچک + متن ذکر همان روز هفته.
- * زمینهٔ surfaceVariant با متن onSurface (خوانا در تم روشن و تاریک)؛
- * چینش راست‌به‌چپ خودِ زبان فارسی است و فونت برنامه (وزیرمتن)
- * هر دو متن عربی/فارسی را خوانا رندر می‌کند.
- * TalkBack: «ذکر امروز — <متن ذکر>».
+ * کارت «ذکر امروز»
  */
 @Composable
 private fun TodayAzkarCard(todayG: LocalDate) {
     val azkarText = stringResource(WeekdayAzkar.resOfDay(todayG))
     val azkarCd = stringResource(R.string.azkar_today_cd, azkarText)
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = azkarCd }
+    val gold = persianGoldColor()
+    SectionCard(
+        modifier = Modifier.semantics { contentDescription = azkarCd }
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = stringResource(R.string.azkar_today_title),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = azkarText,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(gold.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    tint = gold,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.azkar_today_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = gold
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = azkarText,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
     }
 }
@@ -514,12 +1148,8 @@ internal fun eventOccursOn(event: EventEntity, g: LocalDate): Boolean {
     )
 }
 
-// ---------------- نمایش ماهانه بهبودیافته (۱.۱۱.۳۹) ----------------
+// ---------------- نمایش ماهانه بهبودیافته ----------------
 
-/**
- * مدل آمادهٔ هر خانهٔ روز — یک بار برای کل صفحه محاسبه و کش می‌شود
- * تا هنگام سوایپ هیچ محاسبهٔ سنگینی روی نخ اصلی رخ ندهد.
- */
 internal data class MonthCellData(
     val jalali: JalaliDate,
     val gDate: LocalDate,
@@ -527,21 +1157,18 @@ internal data class MonthCellData(
     val isSelected: Boolean,
     val isHoliday: Boolean,
     val isFriday: Boolean,
-    /** اندیس‌های رنگ دسته‌بندی رویدادهای این روز (متمایز) */
+    val isQamarDarAqrab: Boolean = false,
+    val isAyyamAlBidh: Boolean = false,
     val eventColorIndices: List<Int>,
-    /** نقشهٔ نقطه‌ها (حداکثر ۳ نقطه، نقطهٔ سوم کم‌رنگ در ازدحام) */
     val dotPlan: MonthGridLogic.EventDotPlan,
     val eventCount: Int,
-    /** سطح تراکم روز (۰..۳) — فقط وقتی تنظیم «حالت تراکم» روشن باشد رنگ می‌گیرد */
     val densityLevel: Int,
-    /** زیرعدد میلادی/قمری — فقط وقتی تنظیمات مربوطه روشن باشد */
     val gregorianDayText: String?,
     val gregorianA11y: String?,
     val hijriDayText: String?,
     val hijriA11y: String?
 )
 
-/** ساخت مدل‌های همهٔ روزهای ماه — تابع محض (بدون Compose) برای تست‌پذیری */
 internal fun buildMonthCells(
     jy: Int,
     jm: Int,
@@ -588,6 +1215,8 @@ internal fun buildMonthCells(
                 isSelected = j == selected,
                 isHoliday = holidayRepo.isHoliday(j, g),
                 isFriday = PersianText.weekdayIndexSat0(g) == 6,
+                isQamarDarAqrab = holidayRepo.isQamarDarAqrab(j),
+                isAyyamAlBidh = holidayRepo.isAyyamAlBidh(g),
                 eventColorIndices = distinctColors.take(MonthGridLogic.MAX_EVENT_DOTS),
                 dotPlan = MonthGridLogic.eventDotPlan(distinctColors.size),
                 eventCount = dayEvents.size,
@@ -604,7 +1233,7 @@ internal fun buildMonthCells(
 
 @Composable
 private fun MonthPagerGrid(
-    pagerState: androidx.compose.foundation.pager.PagerState,
+    pagerState: PagerState,
     todayJ: JalaliDate,
     events: List<EventEntity>,
     holidayRepo: HolidayRepository,
@@ -617,7 +1246,6 @@ private fun MonthPagerGrid(
     HorizontalPager(
         state = pagerState,
         modifier = Modifier.fillMaxWidth(),
-        // ماه‌های مجاور به‌صورت تنبل و با کش از پیش ساخته می‌شوند تا سوایپ نرم باشد
         beyondViewportPageCount = 1
     ) { page ->
         val jy = MonthYearPickerLogic.yearOfPage(page)
@@ -659,7 +1287,6 @@ private fun MonthPage(
     val firstDate = remember(firstG) { LocalDate.of(firstG.year, firstG.month, firstG.day) }
     val firstIndex = remember(firstDate) { PersianText.weekdayIndexSat0(firstDate) }
 
-    // مدل‌های خانه‌ها یک بار برای هر صفحه محاسبه و کش می‌شوند (سوایپ روان)
     val cells = remember(
         jy, jm, events, holidayRepo, selected, todayJ, showGregorian, showHijri
     ) {
@@ -669,15 +1296,17 @@ private fun MonthPage(
         )
     }
 
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(8.dp)) {
-            // روزهای هفته — با نام کامل (نسخه ۱.۱۱۷ به درخواست کاربر: شنبه، یکشنبه، …)
-            Row(modifier = Modifier.fillMaxWidth()) {
+    val gold = persianGoldColor()
+
+    SectionCard {
+        Column(modifier = Modifier.padding(10.dp)) {
+            // نوار روزهای هفته با رنگ طلایی (مطابق تصویر مرجع ۱)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp, horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 if (showWeekNumber) {
                     Spacer(Modifier.width(24.dp))
                 }
@@ -690,17 +1319,18 @@ private fun MonthPage(
                             text = wd,
                             style = MaterialTheme.typography.labelMedium,
                             fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
-                            color = if (i == 6) holidayColor() else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (i == 6) holidayColor() else gold
                         )
                     }
                 }
             }
 
+            HorizontalDivider(color = gold.copy(alpha = 0.22f))
             Spacer(Modifier.height(4.dp))
 
-            // شش ردیف ثابت — ماه‌های ۵ ردیفی ردیف خالی آخر را هم رزرو می‌کنند
-            // تا ارتفاع صفحه بین ماه‌ها بدون پرش ثابت بماند (۱.۱۱.۳۹)
+            // شش ردیف ثابت تقویم با خطوط جداکننده ظریف (مطابق تصاویر مرجع ۱ و ۴)
             repeat(MonthGridLogic.FIXED_ROW_COUNT) { row ->
                 Row(modifier = Modifier.fillMaxWidth()) {
                     if (showWeekNumber) {
@@ -712,7 +1342,7 @@ private fun MonthPage(
                             fontSize = 9.sp,
                             maxLines = 1,
                             textAlign = TextAlign.Center,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                             modifier = Modifier
                                 .width(24.dp)
                                 .align(Alignment.CenterVertically)
@@ -721,8 +1351,6 @@ private fun MonthPage(
                     repeat(7) { col ->
                         val idx = row * 7 + col
                         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            // ۱.۱۱.۴۴ — اعمال offset روز هفتهٔ روز ۱ ماه؛ رفع رگرسیون
-                            // ۱.۱۱.۳۹ که روز ۱ همیشه زیر ستون شنبه می‌افتاد
                             val offset = MonthGridLogic.dayOffsetForCellIndex(idx, firstIndex, monthLen)
                             val cell = offset?.let { cells.getOrNull(it) }
                             if (cell != null) {
@@ -730,6 +1358,7 @@ private fun MonthPage(
                                     data = cell,
                                     persianDigits = persianDigits,
                                     densityEnabled = settings.densityMode,
+                                    showLunarBadges = settings.showLunarCellBadges,
                                     onClick = { onDayClick(cell.jalali) },
                                     onLongClick = { onDayLongClick(cell.jalali) }
                                 )
@@ -743,25 +1372,87 @@ private fun MonthPage(
                         }
                     }
                 }
+                if (row < MonthGridLogic.FIXED_ROW_COUNT - 1) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f),
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
             }
+
+            Spacer(Modifier.height(6.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            Spacer(Modifier.height(6.dp))
+
+            // راهنمای پایین تقویم: امروز، تعطیلات و نشانگرهای قمری
+            MonthLegendRow(
+                gold = gold,
+                holiday = holidayColor(),
+                showLunarBadges = settings.showLunarCellBadges
+            )
         }
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MonthLegendRow(
+    gold: Color,
+    holiday: Color,
+    showLunarBadges: Boolean
+) {
+    val ayyamColor = MaterialTheme.colorScheme.tertiary
+    val qamarColor = Color(0xFFFF9F43)
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        LegendChip(color = gold, label = "امروز")
+        LegendChip(color = holiday, label = "تعطیلات")
+        if (showLunarBadges) {
+            LegendChip(color = ayyamColor, label = "ایام‌البیض")
+            LegendChip(color = qamarColor, label = "قمر در عقرب")
+        }
+    }
+}
+
+@Composable
+private fun LegendChip(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .background(color, CircleShape)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DayCell(
     data: MonthCellData,
     persianDigits: Boolean,
     densityEnabled: Boolean,
+    showLunarBadges: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     val holiday = holidayColor()
+    val gold = persianGoldColor()
+    val ayyamColor = MaterialTheme.colorScheme.tertiary
+    val qamarColor = Color(0xFFFF9F43)
     val numText = if (persianDigits) PersianText.toPersianDigits(data.jalali.day.toString())
     else data.jalali.day.toString()
 
-    // متن TalkBack کامل — «آبان، ۱۰، یکشنبه، تعطیل رسمی، ۲ رویداد»
     val cd = MonthGridLogic.dayContentDescription(
         monthName = PersianText.jalaliMonths.getOrElse(data.jalali.month - 1) { "" },
         day = data.jalali.day,
@@ -772,25 +1463,17 @@ private fun DayCell(
         isSelected = data.isSelected,
         eventCount = data.eventCount,
         gregorianLabel = data.gregorianA11y,
-        hijriLabel = data.hijriA11y
+        hijriLabel = data.hijriA11y,
+        isQamarDarAqrab = showLunarBadges && data.isQamarDarAqrab,
+        isAyyamAlBidh = showLunarBadges && data.isAyyamAlBidh
     )
 
-    // روز انتخاب‌شده: دایرهٔ پر — امروز: حلقه دور عدد — هر دو: پر + حلقه
-    val circleFill = when {
-        data.isSelected -> MaterialTheme.colorScheme.primary
-        else -> androidx.compose.ui.graphics.Color.Transparent
-    }
-    // ---------- حالت تراکم — نسخهٔ ۱.۱۱.۴۰ (کار ۵) ----------
-    // پس‌زمینهٔ دایرهٔ عدد بر اساس تعداد رویدادها رنگ می‌گیرد (۴ سطح)؛
-    // رنگ عدد و نقطه‌ها تغییری نمی‌کند تا خوانایی حفظ شود؛
-    // برای امروز/انتخاب‌شده که ظاهر مخصوص خودشان را دارند رنگ تراکم اعمال نمی‌شود.
     val densityAlpha = if (densityEnabled && !data.isSelected && !data.isToday)
         MonthGridLogic.densityAlpha(data.densityLevel) else 0f
-    val ringColor = if (data.isToday && !data.isSelected) MaterialTheme.colorScheme.primary
-    else androidx.compose.ui.graphics.Color.Transparent
+
     val numColor = when {
-        data.isSelected -> MaterialTheme.colorScheme.onPrimary
-        data.isToday -> MaterialTheme.colorScheme.primary
+        data.isSelected -> gold
+        data.isToday -> gold
         data.isHoliday || data.isFriday -> holiday
         else -> MaterialTheme.colorScheme.onSurface
     }
@@ -800,58 +1483,96 @@ private fun DayCell(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = MonthGridLogic.MIN_CELL_HEIGHT_DP.dp)
+            .clip(RoundedCornerShape(12.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
             .semantics { contentDescription = cd }
-            .padding(vertical = 2.dp)
+            .padding(vertical = 3.dp)
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            // دایرهٔ متن‌پیرو: با بزرگ‌شدن فونت تا ۲۰۰٪ هم عدد داخل دایره جا می‌شود
             modifier = Modifier
-                .defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
-                .background(circleFill, CircleShape)
-                .background(
-                    if (densityAlpha > 0f) MaterialTheme.colorScheme.primary.copy(alpha = densityAlpha)
-                    else androidx.compose.ui.graphics.Color.Transparent,
-                    CircleShape
+                .defaultMinSize(minWidth = 39.dp, minHeight = 39.dp)
+                .then(
+                    when {
+                        data.isSelected -> Modifier
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        gold.copy(alpha = 0.42f),
+                                        gold.copy(alpha = 0.14f)
+                                    )
+                                ),
+                                CircleShape
+                            )
+                            .border(1.8.dp, gold, CircleShape)
+                        data.isToday -> Modifier
+                            .background(gold.copy(alpha = 0.12f), CircleShape)
+                            .border(1.4.dp, gold.copy(alpha = 0.78f), CircleShape)
+                        densityAlpha > 0f -> Modifier
+                            .background(gold.copy(alpha = densityAlpha), CircleShape)
+                        else -> Modifier
+                    }
                 )
-                .border(width = if (data.isToday && !data.isSelected) 2.dp else 0.dp, ringColor, CircleShape)
-                .padding(horizontal = 6.dp, vertical = 1.dp)
+                .padding(horizontal = 6.dp, vertical = 2.dp)
         ) {
+            if (showLunarBadges && data.isAyyamAlBidh) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 1.dp, end = 1.dp)
+                        .size(5.dp)
+                        .background(ayyamColor, CircleShape)
+                )
+            }
+            if (showLunarBadges && data.isQamarDarAqrab) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = 1.dp, start = 1.dp)
+                        .size(5.dp)
+                        .background(qamarColor, CircleShape)
+                )
+            }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = numText,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = if (data.isSelected || data.isToday) FontWeight.Bold else FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     color = numColor
                 )
-                // نقطه‌های رویداد — فضایشان همیشه رزرو می‌شود تا ارتفاع ثابت بماند
                 Row(
-                    modifier = Modifier.height(8.dp),
+                    modifier = Modifier.height(7.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val plan = data.dotPlan
                     data.eventColorIndices.forEachIndexed { i, colorIndex ->
                         val dim = plan.lastDotDimmed && i == plan.dotCount - 1
+                        val dotTint = if (data.isSelected) gold else eventDotColor(colorIndex)
                         Box(
                             modifier = Modifier
                                 .padding(horizontal = 1.dp)
-                                .size(5.dp)
+                                .size(4.5.dp)
                                 .background(
-                                    eventDotColor(colorIndex).copy(alpha = if (dim) 0.45f else 1f),
+                                    dotTint.copy(alpha = if (dim) 0.45f else 1f),
                                     CircleShape
                                 )
+                        )
+                    }
+                    if (data.isHoliday && data.eventColorIndices.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .size(4.5.dp)
+                                .background(holiday, CircleShape)
                         )
                     }
                 }
             }
         }
-        // زیرعدد اختیاری میلادی/قمری (تنظیمات — پیش‌فرض خاموش)
         if (data.gregorianDayText != null || data.hijriDayText != null) {
             Row(
                 horizontalArrangement = Arrangement.Center,
@@ -884,16 +1605,9 @@ private fun DayCell(
     }
 }
 
-// ---------------- نمای هفتگی بهبودیافته — نسخهٔ ۱.۱۱.۴۰ (کار ۴) ----------------
+// ---------------- نمای هفتگی ----------------
 
-/**
- * نمای هفتگی: نوار ۷ روزه در بالا (شنبه تا جمعه یا طبق تنظیم «شروع هفته»)
- * و زیر آن agenda رویدادها برای روز انتخاب‌شده یا کل هفته؛ رویدادهای
- * تمام‌روز بالای فهرست و بعد از آن‌ها رویدادهای زمان‌دار به ترتیب ساعت.
- * کشیدن افقی هفتهٔ قبل/بعد می‌رود (HorizontalPager — جدول ۷ ستونه نیست؛
- * موبایل‌محور). ضربه روی روز = انتخاب + پنل جزئیات؛ نگه‌داشتن = رویداد جدید.
- */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WeekAgendaView(
     todayJ: JalaliDate,
@@ -908,20 +1622,15 @@ private fun WeekAgendaView(
     onEditEvent: (EventEntity) -> Unit
 ) {
     val startSaturday = settings.weekStartSaturday
-    // دامنهٔ agenda: روز انتخاب‌شده (پیش‌فرض) یا کل هفته
     var agendaWholeWeek by remember { mutableStateOf(false) }
-    // صفحهٔ آغازین = هفتهٔ امروز؛ با تغییر تنظیم شروع هفته، Pager تازه ساخته می‌شود
     val weekPagerState = remember(startSaturday) {
-        androidx.compose.foundation.pager.PagerState(
+        PagerState(
             currentPage = WeekAgendaLogic.pageOf(
-                todayJ.year, todayJ.month, todayJ.day, startSaturday
+                selected.year, selected.month, selected.day, startSaturday
             ).coerceIn(0, WeekAgendaLogic.pageCount(startSaturday) - 1)
         ) { WeekAgendaLogic.pageCount(startSaturday) }
     }
 
-    // هماهنگی روز انتخاب‌شده با Pager:
-    //  - اگر روز انتخاب‌شده بیرون هفتهٔ تثبیت‌شده باشد (سوایپ)، روز هم‌موقعیت
-    //    در هفتهٔ جدید انتخاب می‌شود
     LaunchedEffect(weekPagerState) {
         snapshotFlow { weekPagerState.settledPage }.collect { page ->
             val days = WeekAgendaLogic.daysOfPage(page, startSaturday)
@@ -941,54 +1650,59 @@ private fun WeekAgendaView(
         }
     }
 
-    // اگر روز انتخاب‌شده از بیرون (مثلاً دکمهٔ «برو به امروز» یا ماه) عوض شود،
-    // Pager هفته هم به هفتهٔ همان روز می‌رود
     LaunchedEffect(selected) {
         val target = WeekAgendaLogic.pageOf(
             selected.year, selected.month, selected.day, startSaturday
         )
-        if (weekPagerState.currentPage != target && target in 0 until WeekAgendaLogic.pageCount(startSaturday)) {
+        if (!weekPagerState.isScrollInProgress &&
+            weekPagerState.settledPage != target &&
+            target in 0 until WeekAgendaLogic.pageCount(startSaturday)
+        ) {
             runCatching { weekPagerState.animateScrollToPage(target) }
         }
     }
 
     Column {
-        HorizontalPager(
-            state = weekPagerState,
-            modifier = Modifier.fillMaxWidth(),
-            beyondViewportPageCount = 1
-        ) { page ->
-            val days = WeekAgendaLogic.daysOfPage(page, startSaturday)
-            WeekStripRow(
-                days = days,
-                todayJ = todayJ,
-                holidayRepo = holidayRepo,
-                events = events,
-                persianDigits = persianDigits,
-                selected = selected,
-                densityEnabled = settings.densityMode,
-                onDayTap = onDayTap,
-                onDayLongClick = onDayLongClick
+        SectionCard {
+            Box(modifier = Modifier.padding(10.dp)) {
+                HorizontalPager(
+                    state = weekPagerState,
+                    modifier = Modifier.fillMaxWidth(),
+                    beyondViewportPageCount = 1
+                ) { page ->
+                    val days = WeekAgendaLogic.daysOfPage(page, startSaturday)
+                    WeekStripRow(
+                        days = days,
+                        todayJ = todayJ,
+                        holidayRepo = holidayRepo,
+                        events = events,
+                        persianDigits = persianDigits,
+                        selected = selected,
+                        densityEnabled = settings.densityMode,
+                        showLunarBadges = settings.showLunarCellBadges,
+                        onDayTap = onDayTap,
+                        onDayLongClick = onDayLongClick
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ModeSegmentButton(
+                label = stringResource(R.string.week_agenda_scope_day),
+                selected = !agendaWholeWeek,
+                onClick = { agendaWholeWeek = false }
+            )
+            ModeSegmentButton(
+                label = stringResource(R.string.week_agenda_scope_week),
+                selected = agendaWholeWeek,
+                onClick = { agendaWholeWeek = true }
             )
         }
 
         Spacer(Modifier.height(8.dp))
-
-        // ---------- دامنهٔ agenda: روز انتخاب‌شده یا کل هفته ----------
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = !agendaWholeWeek,
-                onClick = { agendaWholeWeek = false },
-                label = { Text(stringResource(R.string.week_agenda_scope_day)) }
-            )
-            FilterChip(
-                selected = agendaWholeWeek,
-                onClick = { agendaWholeWeek = true },
-                label = { Text(stringResource(R.string.week_agenda_scope_week)) }
-            )
-        }
-
-        Spacer(Modifier.height(6.dp))
 
         if (agendaWholeWeek) {
             WeekAgendaList(
@@ -1013,8 +1727,7 @@ private fun WeekAgendaView(
     }
 }
 
-/** نوار هفت روزهٔ هر صفحهٔ Pager — هر خانه ناحیهٔ لمسی بلند و رنگ تراکم دارد */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WeekStripRow(
     days: List<LocalDate>,
@@ -1024,9 +1737,13 @@ private fun WeekStripRow(
     persianDigits: Boolean,
     selected: JalaliDate,
     densityEnabled: Boolean,
+    showLunarBadges: Boolean,
     onDayTap: (JalaliDate) -> Unit,
     onDayLongClick: (JalaliDate) -> Unit
 ) {
+    val gold = persianGoldColor()
+    val ayyamColor = MaterialTheme.colorScheme.tertiary
+    val qamarColor = Color(0xFFFF9F43)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1034,7 +1751,10 @@ private fun WeekStripRow(
         days.forEach { g ->
             val j = CalendarConverter.gregorianToJalali(g.year, g.monthValue, g.dayOfMonth)
             val isSel = j == selected
+            val isToday = j == todayJ
             val isFriday = PersianText.weekdayIndexSat0(g) == 6
+            val isQamar = showLunarBadges && holidayRepo.isQamarDarAqrab(j)
+            val isAyyam = showLunarBadges && holidayRepo.isAyyamAlBidh(g)
             val dayEvents = events.filter { eventOccursOn(it, g) }
             val densityAlpha = if (densityEnabled && !isSel)
                 MonthGridLogic.densityAlpha(MonthGridLogic.densityLevel(dayEvents.size)) else 0f
@@ -1044,13 +1764,21 @@ private fun WeekStripRow(
                     .heightIn(min = MonthGridLogic.MIN_CELL_HEIGHT_DP.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(
-                        if (isSel) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surface
+                        when {
+                            isSel -> gold.copy(alpha = 0.22f)
+                            isToday -> gold.copy(alpha = 0.08f)
+                            else -> MaterialTheme.colorScheme.surfaceContainer
+                        }
                     )
                     .background(
                         if (densityAlpha > 0f && !isSel)
-                            MaterialTheme.colorScheme.primary.copy(alpha = densityAlpha)
-                        else androidx.compose.ui.graphics.Color.Transparent
+                            gold.copy(alpha = densityAlpha)
+                        else Color.Transparent
+                    )
+                    .border(
+                        width = if (isSel || isToday) 1.5.dp else 0.dp,
+                        color = if (isSel || isToday) gold else Color.Transparent,
+                        shape = RoundedCornerShape(14.dp)
                     )
                     .combinedClickable(
                         onClick = { onDayTap(j) },
@@ -1062,27 +1790,29 @@ private fun WeekStripRow(
                 Text(
                     text = PersianText.weekDays[PersianText.weekdayIndexSat0(g)],
                     style = MaterialTheme.typography.labelSmall,
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
                     maxLines = 1,
-                    color = if (isSel) MaterialTheme.colorScheme.onPrimary
-                    else if (isFriday) holidayColor()
-                    else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = when {
+                        isSel -> gold
+                        isFriday -> holidayColor()
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = if (persianDigits) PersianText.toPersianDigits(j.day.toString())
                     else j.day.toString(),
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (isSel || isToday) FontWeight.Bold else FontWeight.SemiBold,
                     color = when {
-                        isSel -> MaterialTheme.colorScheme.onPrimary
-                        j == todayJ -> MaterialTheme.colorScheme.primary
+                        isSel || isToday -> gold
                         holidayRepo.isHoliday(j, g) -> holidayColor()
                         else -> MaterialTheme.colorScheme.onSurface
                     }
                 )
-                // نقطه‌های رویداد — هماهنگ با نمای ماهانه
+                Spacer(Modifier.height(2.dp))
                 Row(
-                    modifier = Modifier.height(8.dp),
+                    modifier = Modifier.height(7.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1093,24 +1823,39 @@ private fun WeekStripRow(
                         .take(MonthGridLogic.MAX_EVENT_DOTS)
                         .forEachIndexed { i, colorIndex ->
                             val dim = plan.lastDotDimmed && i == plan.dotCount - 1
+                            val dotColor = if (isSel) gold else eventDotColor(colorIndex)
                             Box(
                                 modifier = Modifier
                                     .padding(horizontal = 1.dp)
-                                    .size(5.dp)
+                                    .size(4.5.dp)
                                     .background(
-                                        eventDotColor(colorIndex)
-                                            .copy(alpha = if (dim) 0.45f else 1f),
+                                        dotColor.copy(alpha = if (dim) 0.45f else 1f),
                                         CircleShape
                                     )
                             )
                         }
+                    if (isAyyam) {
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 1.dp)
+                                .size(4.dp)
+                                .background(ayyamColor, CircleShape)
+                        )
+                    }
+                    if (isQamar) {
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 1.dp)
+                                .size(4.dp)
+                                .background(qamarColor, CircleShape)
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** فهرست agenda — برای یک روز یا کل هفته؛ تمام‌روزها بالا (WeekAgendaLogic.sortForAgenda) */
 @Composable
 private fun WeekAgendaList(
     days: List<LocalDate>,
@@ -1122,72 +1867,98 @@ private fun WeekAgendaList(
     val anyEvent = days.any { g ->
         val j = CalendarConverter.gregorianToJalali(g.year, g.monthValue, g.dayOfMonth)
         holidayRepo.occasionsFor(j, g).isNotEmpty() ||
-                events.any { eventOccursOn(it, g) }
+            events.any { eventOccursOn(it, g) }
     }
     if (!anyEvent) {
-        Text(
-            text = stringResource(
-                if (days.size > 1) R.string.week_agenda_empty_week
-                else R.string.week_agenda_empty_day
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        return
-    }
-    Column {
-        days.forEach { g ->
-            val j = CalendarConverter.gregorianToJalali(g.year, g.monthValue, g.dayOfMonth)
-            val occ = holidayRepo.occasionsFor(j, g)
-            val dayEvents = WeekAgendaLogic.sortForAgenda(events.filter { eventOccursOn(it, g) })
-            if (occ.isEmpty() && dayEvents.isEmpty()) return@forEach
-            // سربرگ روز — «شنبه ۱۰ آبان»
-            Text(
-                text = PersianText.weekDays.getOrElse(PersianText.weekdayIndexSat0(g)) { "" } + " " +
-                        (if (persianDigits) PersianText.toPersianDigits(j.day.toString())
-                         else j.day.toString()) + " " +
-                        PersianText.jalaliMonths.getOrElse(j.month - 1) { "" },
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
-            )
-            occ.forEach { o ->
+        SectionCard {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Filled.EventAvailable,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(10.dp))
                 Text(
-                    text = if (o.isHoliday) "${o.title} (تعطیل)" else o.title,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (o.isHoliday) holidayColor()
-                    else MaterialTheme.colorScheme.onSurface
+                    text = stringResource(
+                        if (days.size > 1) R.string.week_agenda_empty_week
+                        else R.string.week_agenda_empty_day
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            dayEvents.forEach { e ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(6.dp)
-                            .height(30.dp)
-                            .background(
-                                eventDotColor(e.colorIndex),
-                                RoundedCornerShape(3.dp)
-                            )
+        }
+        return
+    }
+    SectionCard {
+        Column(modifier = Modifier.padding(14.dp)) {
+            days.forEach { g ->
+                val j = CalendarConverter.gregorianToJalali(g.year, g.monthValue, g.dayOfMonth)
+                val occ = holidayRepo.occasionsFor(j, g)
+                val dayEvents = WeekAgendaLogic.sortForAgenda(events.filter { eventOccursOn(it, g) })
+                if (occ.isEmpty() && dayEvents.isEmpty()) return@forEach
+                Text(
+                    text = PersianText.weekDays.getOrElse(PersianText.weekdayIndexSat0(g)) { "" } + " " +
+                        (if (persianDigits) PersianText.toPersianDigits(j.day.toString())
+                        else j.day.toString()) + " " +
+                        PersianText.jalaliMonths.getOrElse(j.month - 1) { "" },
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = persianGoldColor(),
+                    modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
+                )
+                occ.forEach { o ->
+                    Text(
+                        text = if (o.isHoliday) "• ${o.title} (تعطیل)" else "• ${o.title}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (o.isHoliday) holidayColor() else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(vertical = 2.dp)
                     )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(e.title, style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = if (e.hour >= 0)
-                                PersianText.timeHM(e.hour, e.minute, persianDigits)
-                            else stringResource(R.string.day_sheet_all_day),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    TextButton(onClick = { onEditEvent(e) }) {
-                        Text(stringResource(R.string.day_sheet_edit))
+                }
+                dayEvents.forEach { e ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(5.dp)
+                                    .height(30.dp)
+                                    .background(
+                                        eventDotColor(e.colorIndex),
+                                        RoundedCornerShape(3.dp)
+                                    )
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(e.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(
+                                    text = if (e.hour >= 0)
+                                        PersianText.timeHM(e.hour, e.minute, persianDigits)
+                                    else stringResource(R.string.day_sheet_all_day),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TextButton(onClick = { onEditEvent(e) }) {
+                                Text(stringResource(R.string.day_sheet_edit))
+                            }
+                        }
                     }
                 }
             }
@@ -1196,74 +1967,239 @@ private fun WeekAgendaList(
 }
 
 /**
- * مناسبت‌های روز لمس‌شده تقویم — نسخه ۱.۱۱.۷ (درخواست کاربر)
- *
- * کاربر می‌خواست «وقتی روی روزهای تقویم میزنم مناسبت‌های اون روز رو در فرم
- * مناسبت‌های این ماه ببینم» — پس همین‌جا زیر تقویم، یک کارت با همان فرم
- * (شماره روز سمت راست + عنوان مناسبت‌ها) برای روز انتخاب‌شده نشان داده می‌شود؛
- * شامل مناسبت‌های رسمی (تعطیل با رنگ قرمز) و رویدادهای شخصی کاربر (با «•»).
+ * کارت‌های رویدادها و مناسبت‌های روز انتخاب‌شده مطابق تصاویر مرجع ۲ و ۴
+ * با مدال شمسه طلایی، زیرنویس تاریخ و برچسب نوع مناسبت
  */
 @Composable
 private fun SelectedDayOccasions(
     selected: JalaliDate,
     events: List<EventEntity>,
     holidayRepo: HolidayRepository,
-    persianDigits: Boolean
+    persianDigits: Boolean,
+    onOpenDetails: () -> Unit
 ) {
-    val g = CalendarConverter.jalaliToGregorian(selected.year, selected.month, selected.day)
-    val gDate = LocalDate.of(g.year, g.month, g.day)
-    val occ = holidayRepo.occasionsFor(selected, gDate)
-    val dayEvents = events.filter { eventOccursOn(it, gDate) }
+    val g = remember(selected) {
+        CalendarConverter.jalaliToGregorian(selected.year, selected.month, selected.day)
+    }
+    val gDate = remember(g) { LocalDate.of(g.year, g.month, g.day) }
+    val occ = remember(selected, gDate, holidayRepo) { holidayRepo.occasionsFor(selected, gDate) }
+    val dayEvents = remember(selected, gDate, events) { events.filter { eventOccursOn(it, gDate) } }
 
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-        modifier = Modifier.fillMaxWidth()
+    val dayText = if (persianDigits) PersianText.toPersianDigits(selected.day.toString())
+    else selected.day.toString()
+    val yearText = if (persianDigits) PersianText.toPersianDigits(selected.year.toString())
+    else selected.year.toString()
+    val monthName = PersianText.jalaliMonths.getOrElse(selected.month - 1) { "" }
+    val shortDateLabel = "$dayText $monthName $yearText"
+    val gold = persianGoldColor()
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Icon(
+            Icons.Filled.CalendarMonth,
+            contentDescription = null,
+            tint = gold,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "رویدادها و مناسبت‌ها",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = gold,
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(onClick = onOpenDetails) {
             Text(
-                text = "مناسبت‌های این روز — " +
-                        PersianText.weekDays.getOrElse(
-                            PersianText.weekdayIndexSat0(gDate)
-                        ) { "" } + " " +
-                        (if (persianDigits) PersianText.toPersianDigits(selected.day.toString())
-                         else selected.day.toString()) + " " +
-                        PersianText.jalaliMonths.getOrElse(selected.month - 1) { "" },
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary
+                "جزئیات روز",
+                style = MaterialTheme.typography.labelMedium,
+                color = gold
             )
-            Spacer(Modifier.height(6.dp))
-            if (occ.isEmpty() && dayEvents.isEmpty()) {
-                Text(
-                    "مناسبتی برای این روز ثبت نشده است",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                // همان فرم «مناسبت‌های این ماه»: شماره روز + عنوان‌ها
-                Row(modifier = Modifier.padding(vertical = 3.dp)) {
+        }
+    }
+
+    Spacer(Modifier.height(4.dp))
+
+    if (occ.isEmpty() && dayEvents.isEmpty()) {
+        SectionCard(
+            modifier = Modifier
+                .clip(RoundedCornerShape(22.dp))
+                .clickable(onClick = onOpenDetails)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = gold.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, gold.copy(alpha = 0.35f)),
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        ShamsehStarIcon(color = gold, size = 22.dp)
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (persianDigits) PersianText.toPersianDigits(selected.day.toString())
-                        else selected.day.toString(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.width(34.dp),
-                        textAlign = TextAlign.Center
+                        text = shortDateLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
                     )
-                    Column {
-                        occ.forEach { o ->
+                    Text(
+                        text = "مناسبت یا رویدادی برای این روز ثبت نشده است",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            occ.forEach { o ->
+                SectionCard(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(22.dp))
+                        .clickable(onClick = onOpenDetails)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (o.isHoliday) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = listOf(PersianGoldBright, PersianGoldDeep)
+                                        ),
+                                        RoundedCornerShape(14.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                ShamsehStarIcon(
+                                    color = PersianGoldOnPrimary,
+                                    size = 24.dp,
+                                    filledCenter = true
+                                )
+                            }
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                border = BorderStroke(1.dp, gold.copy(alpha = 0.28f)),
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    MosqueSilhouetteCanvas(
+                                        modifier = Modifier.size(26.dp),
+                                        goldColor = gold
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (o.isHoliday) "${o.title} (تعطیل)" else o.title,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (o.isHoliday) holidayColor()
-                                else MaterialTheme.colorScheme.onSurface
+                                text = o.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = shortDateLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        dayEvents.forEach { e ->
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (o.isHoliday) gold.copy(alpha = 0.22f)
+                            else MaterialTheme.colorScheme.secondaryContainer,
+                            border = BorderStroke(
+                                1.dp,
+                                if (o.isHoliday) gold.copy(alpha = 0.55f)
+                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                            )
+                        ) {
                             Text(
-                                text = "• ${e.title}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.tertiary
+                                text = if (o.isHoliday) "تعطیل رسمی" else "مناسبت",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (o.isHoliday) gold else MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            dayEvents.forEach { e ->
+                val accent = eventDotColor(e.colorIndex)
+                SectionCard(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(22.dp))
+                        .clickable(onClick = onOpenDetails)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = accent.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .background(accent, CircleShape)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = e.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (e.hour >= 0) "$shortDateLabel · ${PersianText.timeHM(e.hour, e.minute, persianDigits)}"
+                                else shortDateLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = accent.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = "رویداد من",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = accent,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -1273,47 +2209,116 @@ private fun SelectedDayOccasions(
     }
 }
 
-/** فهرست مناسبت‌های ماه جاری برای پایین صفحه */
+/** فهرست مناسبت‌های ماه جاری */
 @Composable
 private fun MonthOccasions(
-    jy: Int, jm: Int,
+    jy: Int,
+    jm: Int,
     holidayRepo: HolidayRepository,
     persianDigits: Boolean
 ) {
-    val len = CalendarConverter.jalaliMonthLength(jy, jm)
-    val items = mutableListOf<Pair<Int, List<String>>>()
-    for (d in 1..len) {
-        val j = JalaliDate(jy, jm, d)
-        val g = CalendarConverter.jalaliToGregorian(jy, jm, d)
-        val gDate = LocalDate.of(g.year, g.month, g.day)
-        val occ = holidayRepo.occasionsFor(j, gDate)
-        if (occ.isNotEmpty()) {
-            items.add(d to occ.map { o -> if (o.isHoliday) "${o.title} (تعطیل)" else o.title })
+    val gold = persianGoldColor()
+    val items = remember(jy, jm, holidayRepo) {
+        val len = CalendarConverter.jalaliMonthLength(jy, jm)
+        val out = mutableListOf<Triple<Int, Boolean, List<String>>>()
+        for (d in 1..len) {
+            val j = JalaliDate(jy, jm, d)
+            val g = CalendarConverter.jalaliToGregorian(jy, jm, d)
+            val gDate = LocalDate.of(g.year, g.month, g.day)
+            val occ = holidayRepo.occasionsFor(j, gDate)
+            if (occ.isNotEmpty()) {
+                val hasHoliday = occ.any { it.isHoliday }
+                out.add(Triple(d, hasHoliday, occ.map { o -> if (o.isHoliday) "${o.title} (تعطیل)" else o.title }))
+            }
+        }
+        out
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Filled.CalendarMonth,
+            contentDescription = null,
+            tint = gold,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "مناسبت‌های این ماه",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = gold,
+            modifier = Modifier.weight(1f)
+        )
+        if (items.isNotEmpty()) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                val countTxt = if (persianDigits) PersianText.toPersianDigits(items.size.toString())
+                else items.size.toString()
+                Text(
+                    text = "$countTxt روز",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
         }
     }
 
-    if (items.isEmpty()) {
-        Text(
-            "مناسبتی در این ماه ثبت نشده است",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        return
-    }
+    Spacer(Modifier.height(8.dp))
 
-    Column {
-        items.forEach { (day, titles) ->
-            Row(modifier = Modifier.padding(vertical = 3.dp)) {
+    SectionCard {
+        Column(modifier = Modifier.padding(14.dp)) {
+            if (items.isEmpty()) {
                 Text(
-                    text = if (persianDigits) PersianText.toPersianDigits(day.toString()) else day.toString(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.width(34.dp),
-                    textAlign = TextAlign.Center
+                    "مناسبتی در این ماه ثبت نشده است",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Column {
-                    titles.forEach { t ->
-                        Text(t, style = MaterialTheme.typography.bodySmall)
+            } else {
+                items.forEachIndexed { index, (day, hasHoliday, titles) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 5.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (hasHoliday) holidayColor().copy(alpha = 0.14f)
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.width(34.dp)
+                        ) {
+                            Text(
+                                text = if (persianDigits) PersianText.toPersianDigits(day.toString()) else day.toString(),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (hasHoliday) holidayColor() else gold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            titles.forEach { t ->
+                                Text(
+                                    t,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (hasHoliday && t.contains("تعطیل")) holidayColor()
+                                    else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                    if (index < items.lastIndex) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
                     }
                 }
             }

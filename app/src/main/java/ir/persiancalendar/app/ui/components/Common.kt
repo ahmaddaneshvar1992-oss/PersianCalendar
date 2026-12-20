@@ -2,23 +2,40 @@ package ir.persiancalendar.app.ui.components
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,6 +45,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ir.persiancalendar.app.core.calendar.CalendarConverter
@@ -35,7 +55,7 @@ import ir.persiancalendar.app.core.calendar.JalaliDate
 import ir.persiancalendar.app.core.calendar.PersianText
 import ir.persiancalendar.app.core.prayer.City
 
-/** کارت بخش با گوشه‌های گرد مطابق طراحی اپلیکیشن (نسخه ۱.۱۱.۵: نوار تبلیغ پایین صفحه حذف شد) */
+/** کارت بخش با گوشه‌های گرد، سلسله‌مراتب تونال و حاشیهٔ ظریف */
 @Composable
 fun SectionCard(
     modifier: Modifier = Modifier,
@@ -43,10 +63,15 @@ fun SectionCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         content()
     }
@@ -54,8 +79,6 @@ fun SectionCard(
 
 /**
  * انتخاب تاریخ شمسی با سه فهرست کشویی (سال/ماه/روز)
- * نسخه ۱.۱۱.۱۶: بازهٔ سال قابل تنظیم شد (minYear/maxYear) تا برای
- * انتخاب تاریخ تولد در راه‌اندازی اولیه هم استفاده شود (درخواست کاربر).
  */
 @Composable
 fun JalaliDatePickerDialog(
@@ -65,21 +88,25 @@ fun JalaliDatePickerDialog(
     minYear: Int = initial.year - 40,
     maxYear: Int = initial.year + 40,
     title: String = "انتخاب تاریخ شمسی",
-    // نسخهٔ ۱.۱۱.۳۴: محتوای اختیاری انتهای دیالوگ (مثلاً چک‌باکس «بدون سال» کارت تولد)
     extraContent: (@Composable () -> Unit)? = null
 ) {
     var year by remember { mutableStateOf(initial.year.coerceIn(minYear, maxYear)) }
     var month by remember { mutableStateOf(initial.month) }
-    var day by remember { mutableStateOf(initial.day.coerceAtMost(CalendarConverter.jalaliMonthLength(initial.year, initial.month))) }
+    var day by remember {
+        mutableStateOf(
+            initial.day.coerceAtMost(CalendarConverter.jalaliMonthLength(initial.year, initial.month))
+        )
+    }
 
     val years = minYear..maxYear
     val daysCount = CalendarConverter.jalaliMonthLength(year, month)
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         confirmButton = {
             TextButton(onClick = { onSelected(JalaliDate(year, month, day)) }) {
-                Text("تأیید")
+                Text("تأیید", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -87,16 +114,6 @@ fun JalaliDatePickerDialog(
         },
         title = { Text(title) },
         text = {
-            // نسخهٔ ۱.۱۱.۴۲ (رفع باگ کاربر «عدد و حرف‌ها از کادر بیرون می‌آیند»):
-            // اسلات text در AlertDialog متریال ۳ داخل یک Box می‌نشیند؛ emission دو
-            // ریشهٔ مستقل (ردیف کادرها + چک‌باکس «بدون سال» کارت تولد) باعث می‌شد
-            // چک‌باکس و نوشته‌اش روی کادرهای سال/ماه/روز کشیده شود و متن‌ها از
-            // کادرها بیرون بزنند. همهٔ محتوا حالا در یک Column واحد است؛ کادر
-            // «روز» هم کوچک‌تر شد (درخواست کاربر) و فضای بیشتر به «سال» (۴ رقم) رسید.
-            // نسخهٔ ۱.۱۱.۴۸ (رفع «سرریز ادیتور تولد»): محتوای اسلات text در
-            // AlertDialog متریال ۳ خودش محدودِ ارتفاع است ولی اسکرول ندارد — با
-            // فونت درشت یا صفحهٔ کوتاه، چک‌باکس «بدون سال» و ردیف کادرها بریده
-            // می‌شد. حالا ستون داخلی محدودِ ارتفاع + اسکرول‌پذیر است.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -129,7 +146,7 @@ fun JalaliDatePickerDialog(
                         }
                     )
                     SimpleDropdown(
-                        modifier = Modifier.weight(0.8f).padding(start = 6.dp),
+                        modifier = Modifier.weight(0.85f).padding(start = 6.dp),
                         label = "روز",
                         items = (1..daysCount).map { PersianText.toPersianDigits(it.toString()) },
                         selectedIndex = (day - 1).coerceIn(0, daysCount - 1),
@@ -146,7 +163,7 @@ fun JalaliDatePickerDialog(
 }
 
 /**
- * فهرست کشویی سبک (DropdownMenu) — بدون وابستگی به ExposedDropdownMenuBox
+ * فهرست کشویی سبک و خوانا (DropdownMenu) با آیکون کشویی
  */
 @Composable
 fun SimpleDropdown(
@@ -158,57 +175,105 @@ fun SimpleDropdown(
 ) {
     var expanded by remember { mutableStateOf(false) }
 
-    androidx.compose.material3.OutlinedButton(
-        modifier = modifier,
-        onClick = { expanded = true }
-    ) {
-        Text(
-            text = if (items.isNotEmpty() && selectedIndex in items.indices)
-                items[selectedIndex] else label,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            // ۱.۱۱.۴۲: هیچ متنی هرگز از کادر بیرون نزند — بریدن با سه‌نقطه
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-
-    androidx.compose.material3.DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = { expanded = false }
-    ) {
-        // نسخهٔ ۱.۱۱.۴۸ (رفع «سرریز ادیتور تولد»): منوی سالِ تولد ۱۱۱ آیتمی است
-        // (۱۲۹۵ تا ۱۴۰۵) — منوی بلند از صفحه بیرون می‌زد و روی نسخه‌های قدیمی
-        // متریال ۳ اصلاً اسکرول نداشت. فهرست‌های بلند حالا در ستونی با سقفِ
-        // ارتفاع و اسکرول قطعی می‌نشینند و جای شروعِ اسکرول نزدیکِ آیتمِ انتخابی
-        // است تا رسیدن به سالِ دلخواه عملاً شدنی باشد (ارتفاع آیتم ۴۸dp است).
-        if (items.size <= 10) {
-            items.forEachIndexed { idx, item ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(item, style = MaterialTheme.typography.bodyMedium) },
-                    onClick = {
-                        expanded = false
-                        onSelected(idx)
-                    }
-                )
-            }
-        } else {
-            val itemPx = with(LocalDensity.current) { 48.dp.toPx() }
-            val scroll = rememberScrollState(
-                initial = (selectedIndex * itemPx).toInt().coerceAtLeast(0)
+    Box(modifier = modifier) {
+        OutlinedButton(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+            shape = RoundedCornerShape(14.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            onClick = { expanded = true }
+        ) {
+            Text(
+                text = if (items.isNotEmpty() && selectedIndex in items.indices)
+                    items[selectedIndex] else label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
-            androidx.compose.foundation.layout.Column(
-                modifier = Modifier
-                    .heightIn(max = 320.dp)
-                    .verticalScroll(scroll)
-            ) {
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        androidx.compose.material3.DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            if (items.size <= 10) {
                 items.forEachIndexed { idx, item ->
+                    val isSelected = idx == selectedIndex
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(item, style = MaterialTheme.typography.bodyMedium) },
+                        text = {
+                            Text(
+                                item,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        trailingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else null,
                         onClick = {
                             expanded = false
                             onSelected(idx)
                         }
                     )
+                }
+            } else {
+                val itemPx = with(LocalDensity.current) { 48.dp.toPx() }
+                val scroll = rememberScrollState(
+                    initial = (selectedIndex * itemPx).toInt().coerceAtLeast(0)
+                )
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(scroll)
+                ) {
+                    items.forEachIndexed { idx, item ->
+                        val isSelected = idx == selectedIndex
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = {
+                                Text(
+                                    item,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface
+                                )
+                            },
+                            trailingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else null,
+                            onClick = {
+                                expanded = false
+                                onSelected(idx)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -216,7 +281,7 @@ fun SimpleDropdown(
 }
 
 /**
- * انتخاب شهر با جست‌وجوی زنده — برای فهرست کامل شهرستان‌های ایران (۳۵۰+ شهر).
+ * انتخاب شهر با جست‌وجوی زنده — برای فهرست کامل شهرستان‌های ایران
  */
 @Composable
 fun CityPickerDialog(
@@ -237,6 +302,7 @@ fun CityPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("بستن") } },
         title = { Text("انتخاب شهر") },
@@ -246,33 +312,89 @@ fun CityPickerDialog(
                     value = query,
                     onValueChange = { query = it },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    leadingIcon = {
+                        Icon(Icons.Filled.Search, contentDescription = null)
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "پاک کردن جست‌وجو")
+                            }
+                        }
+                    },
                     placeholder = { Text("جست‌وجوی نام شهر یا استان…") },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(modifier = Modifier.fillMaxWidth().height(360.dp)) {
-                    itemsIndexed(filtered) { _, pair ->
-                        val (idx, city) = pair
-                        TextButton(
-                            onClick = {
-                                onSelected(idx)
-                                onDismiss()
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(Modifier.fillMaxWidth()) {
-                                Text(
-                                    city.name + (if (idx == selectedIndex) "  ✓" else ""),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = if (idx == selectedIndex) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurface
-                                )
-                                if (city.province.isNotEmpty()) {
-                                    Text(
-                                        city.province,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                Spacer(Modifier.height(10.dp))
+                if (filtered.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "شهری با این نام پیدا نشد",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().height(360.dp)) {
+                        itemsIndexed(filtered, key = { _, pair -> pair.first }) { _, pair ->
+                            val (idx, city) = pair
+                            val isSel = idx == selectedIndex
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSel) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                else androidx.compose.ui.graphics.Color.Transparent,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        onSelected(idx)
+                                        onDismiss()
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            city.name,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSel) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (city.province.isNotEmpty()) {
+                                            Text(
+                                                city.province,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    if (isSel) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(24.dp)
+                                                .background(MaterialTheme.colorScheme.primary, CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Check,
+                                                contentDescription = "انتخاب‌شده",
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -294,6 +416,7 @@ fun ConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         confirmButton = {
             TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirmLabel) }
         },

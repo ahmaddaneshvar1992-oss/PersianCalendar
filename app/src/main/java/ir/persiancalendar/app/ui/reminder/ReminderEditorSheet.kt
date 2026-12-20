@@ -8,18 +8,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -41,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ir.persiancalendar.app.core.calendar.CalendarConverter
 import ir.persiancalendar.app.core.calendar.JalaliDate
@@ -53,8 +62,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-/** ویرایشگر یادآور — نسخه ۱.۱۱ (آب / دارو / ورزش / شخصی) */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/** ویرایشگر یادآور با چیدمان واکنش‌گرا و حاشیهٔ امن کیبورد و نوار سیستم */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ReminderEditorSheet(
     existing: ReminderEntity?,
@@ -63,7 +72,7 @@ fun ReminderEditorSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val todayJ = run {
+    val todayJ = remember {
         val n = LocalDate.now()
         CalendarConverter.gregorianToJalali(n.year, n.monthValue, n.dayOfMonth)
     }
@@ -108,16 +117,23 @@ fun ReminderEditorSheet(
     val scrollState = rememberScrollState()
     val titleFocus = remember { FocusRequester() }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
         Column(
             modifier = Modifier
                 .verticalScroll(scrollState)
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 18.dp)
                 .padding(bottom = 26.dp)
         ) {
             Text(
                 if (existing == null) "یادآور جدید" else "ویرایش یادآور",
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(12.dp))
 
@@ -125,24 +141,33 @@ fun ReminderEditorSheet(
                 value = title,
                 onValueChange = { title = it; error = null },
                 label = { Text("عنوان *") },
-                placeholder = { Text(when (type) {
-                    ReminderEntity.TYPE_WATER -> "مثلا: نوشیدن آب — ۸ لیوان در روز"
-                    ReminderEntity.TYPE_MEDICINE -> "مثلا: قرص فشار خون — بعد از غذا"
-                    ReminderEntity.TYPE_EXERCISE -> "مثلا: پیاده‌روی ۳۰ دقیقه‌ای"
-                    else -> "مثلا: مطالعه کتاب، تماس با دوست…"
-                }) },
+                placeholder = {
+                    Text(
+                        when (type) {
+                            ReminderEntity.TYPE_WATER -> "مثلا: نوشیدن آب — ۸ لیوان در روز"
+                            ReminderEntity.TYPE_MEDICINE -> "مثلا: قرص فشار خون — بعد از غذا"
+                            ReminderEntity.TYPE_EXERCISE -> "مثلا: پیاده‌روی ۳۰ دقیقه‌ای"
+                            else -> "مثلا: مطالعه کتاب، تماس با دوست…"
+                        }
+                    )
+                },
                 isError = error != null,
                 singleLine = true,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(titleFocus)
+                    .testTag("reminder_title_input")
             )
             Spacer(Modifier.height(12.dp))
 
-            // ---------- نوع ----------
+            // نوع یادآور — FlowRow برای جلوگیری از سرریز در صفحات کوچک
             Text("نوع یادآور", style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 ReminderEntity.typeLabels.forEachIndexed { i, label ->
                     FilterChip(
                         selected = type == i,
@@ -153,10 +178,6 @@ fun ReminderEditorSheet(
             }
             Spacer(Modifier.height(12.dp))
 
-            // ---------- نوبت‌های ساعت ----------
-            // نسخه ۱.۱۱.۱۱ (گزارش کاربر): چیپ‌ها داخل Row معمولی بودند و با چند نوبت،
-            // دکمه «+ ساعت» از صفحه بیرون می‌زد و دیده نمی‌شد؛ اکنون FlowRow است و
-            // هر تعداد ساعت به سطر بعدی می‌رود و دکمه افزودن همیشه پیدا است.
             Text("ساعت‌های یادآوری *", style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(6.dp))
             FlowRow(
@@ -176,7 +197,15 @@ fun ReminderEditorSheet(
                         }
                     )
                 }
-                OutlinedButton(onClick = { timePickerOpen = true }) { Text("+ ساعت") }
+                FilledTonalButton(
+                    onClick = { timePickerOpen = true },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.heightIn(min = 36.dp)
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("ساعت")
+                }
             }
             if (times.isEmpty()) {
                 Spacer(Modifier.height(4.dp))
@@ -188,10 +217,13 @@ fun ReminderEditorSheet(
             }
             Spacer(Modifier.height(12.dp))
 
-            // ---------- حالت تکرار ----------
+            // تکرار — FlowRow برای جلوگیری از بریدگی
             Text("تکرار", style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 listOf(
                     ReminderEntity.REPEAT_ONCE to "یک‌باره",
                     ReminderEntity.REPEAT_DAILY to "هر روز",
@@ -205,12 +237,10 @@ fun ReminderEditorSheet(
                 }
             }
 
-            // ---------- روزهای هفته (فقط حالت هفتگی) ----------
             if (repeatMode == ReminderEntity.REPEAT_WEEKLY) {
                 Spacer(Modifier.height(10.dp))
                 Text("روزهای تکرار", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(6.dp))
-                // نسخه ۱.۱۱۷ — نام کامل روزها (شنبه، یکشنبه، …) با چینش چندردیفی
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PersianText.weekDays.forEachIndexed { i, d ->
                         FilterChip(
@@ -226,47 +256,74 @@ fun ReminderEditorSheet(
             }
             Spacer(Modifier.height(12.dp))
 
-            // ---------- بازه تاریخ ----------
             Text("بازه تاریخ", style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("از", style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.size(8.dp))
-                OutlinedButton(onClick = { startPickOpen = true }) {
-                    Text(jalaliLabel(startDate))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                ) {
+                    Text("از", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.size(8.dp))
+                    OutlinedButton(
+                        onClick = { startPickOpen = true },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(jalaliLabel(startDate))
+                    }
                 }
-                Spacer(Modifier.weight(1f))
-                Text("تا", style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.size(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                ) {
                     Text("بی‌پایان", style = MaterialTheme.typography.bodySmall)
                     Switch(
                         checked = !hasEnd,
                         onCheckedChange = { hasEnd = !it },
-                        modifier = Modifier.padding(start = 4.dp)
+                        modifier = Modifier.padding(start = 6.dp)
                     )
                 }
                 if (hasEnd) {
-                    Spacer(Modifier.size(6.dp))
-                    OutlinedButton(onClick = { endPickOpen = true }) {
-                        Text(jalaliLabel(endDate))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    ) {
+                        Text("تا", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.size(6.dp))
+                        OutlinedButton(
+                            onClick = { endPickOpen = true },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(jalaliLabel(endDate))
+                        }
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
 
-            // ---------- هدف آب ----------
             if (type == ReminderEntity.TYPE_WATER) {
                 Text("هدف روزانه (لیوان)", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { if (target > 1) target-- }) { Text("−") }
+                    OutlinedButton(
+                        onClick = { if (target > 1) target-- },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text("−") }
                     Text(
                         PersianText.toPersianDigits(target.toString()),
                         style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 18.dp)
                     )
-                    OutlinedButton(onClick = { if (target < 20) target++ }) { Text("+") }
+                    OutlinedButton(
+                        onClick = { if (target < 20) target++ },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text("+") }
                     Spacer(Modifier.weight(1f))
                     Text(
                         "پیشنهاد: ۸ لیوان",
@@ -277,18 +334,17 @@ fun ReminderEditorSheet(
                 Spacer(Modifier.height(12.dp))
             }
 
-            // ---------- یادداشت ----------
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
                 label = { Text("یادداشت (اختیاری)") },
                 placeholder = { Text("مثلا «بعد از غذا» یا «۲ لیوان بزرگ»") },
                 singleLine = true,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(10.dp))
 
-            // ---------- فعال ----------
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("یادآور فعال است", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.weight(1f))
@@ -301,13 +357,11 @@ fun ReminderEditorSheet(
                 Spacer(Modifier.height(8.dp))
             }
 
-            Row {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = {
-                        // ---------- اعتبارسنجی ----------
                         if (title.isBlank()) {
                             error = "عنوان یادآور را وارد کنید"
-                            // بازگشت نرم به بالای فرم و فوکوس روی فیلد عنوان (۱.۱۱.۱)
                             scope.launch {
                                 scrollState.animateScrollTo(0)
                                 titleFocus.requestFocus()
@@ -338,33 +392,39 @@ fun ReminderEditorSheet(
                         )
                         scope.launch(Dispatchers.IO) {
                             val id = AppContainer.reminderDao(context).insert(entity)
-                            // بستن فوری آلارم نوبت بعدی (لغو قدیمی + بستن جدید)
                             ReminderEngine.scheduleNext(context, id)
                         }
                         onDismiss()
                     },
-                    modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("save_reminder_button")
                 ) { Text("ذخیره یادآور") }
                 if (existing != null) {
-                    Spacer(Modifier.size(10.dp))
-                    OutlinedButton(onClick = {
-                        scope.launch(Dispatchers.IO) {
-                            AppContainer.doseLogDao(context).deleteOfReminder(existing.id)
-                            AppContainer.reminderDao(context).delete(existing)
-                            ReminderEngine.cancel(context, existing.id)
-                        }
-                        onDismiss()
-                    }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch(Dispatchers.IO) {
+                                AppContainer.doseLogDao(context).deleteOfReminder(existing.id)
+                                AppContainer.reminderDao(context).delete(existing)
+                                ReminderEngine.cancel(context, existing.id)
+                            }
+                            onDismiss()
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text("حذف", color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
     }
 
-    // ---------- انتخاب ساعت ----------
     if (timePickerOpen) {
         val state = rememberTimePickerState(initialHour = 10, initialMinute = 0, is24Hour = true)
         AlertDialog(
             onDismissRequest = { timePickerOpen = false },
+            shape = RoundedCornerShape(24.dp),
             title = { Text("ساعت یادآوری") },
             text = { TimePicker(state = state) },
             confirmButton = {
