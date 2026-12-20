@@ -43,6 +43,15 @@ object FeedSecurity {
      */
     const val PUBLIC_KEY_B64_ROTATED = "Z5mIWsYEhgULQ6B3tGimJkkQCUNPN0ipslFBY8uArPw="
 
+    /**
+     * کلید عمومی سوم — چرخش ۲۰۲۶-۱۲-۲۰ (نسخهٔ ۱.۱۱.۵۴، راه‌اندازی مخزن اختصاصی
+     * خوراک «PersianCalendar-feed»). امضای فعلی مخزن خوراک با همین کلید ساخته
+     * می‌شود؛ دو کلید قبلی همچنان پذیرفته می‌شوند (سنجاق چندکلیدی دورهٔ گذار)
+     * تا خوراک‌های قدیمی و امضای کلیدِ پشتیبانِ مدیر هم معتبر بمانند. هر کلید
+     * خصوصی بیرون از این سه، بی‌اعتبار است.
+     */
+    const val PUBLIC_KEY_B64_FEED_REPO = "NYSQirsAJEEkNGYq7rQ+umeNNiiKdPODLNQSl2scITU="
+
     /** امضای Ed25519 دقیقاً ۶۴ بایت است — هر چیز دیگری زودتر از تأیید رد می‌شود */
     const val SIGNATURE_BYTES = 64
 
@@ -54,7 +63,8 @@ object FeedSecurity {
             verifiers?.let { return it }
             val v = listOf(
                 Ed25519Verify(java.util.Base64.getMimeDecoder().decode(PUBLIC_KEY_B64)),
-                Ed25519Verify(java.util.Base64.getMimeDecoder().decode(PUBLIC_KEY_B64_ROTATED))
+                Ed25519Verify(java.util.Base64.getMimeDecoder().decode(PUBLIC_KEY_B64_ROTATED)),
+                Ed25519Verify(java.util.Base64.getMimeDecoder().decode(PUBLIC_KEY_B64_FEED_REPO))
             )
             verifiers = v
             return v
@@ -69,7 +79,7 @@ object FeedSecurity {
      * پس معیار پذیرش، «نبودن استثنا» است.)
      */
     fun verify(content: ByteArray, signatureB64: String): Boolean =
-        verifyWith(content, signatureB64, listOf(PUBLIC_KEY_B64, PUBLIC_KEY_B64_ROTATED))
+        verifyWith(content, signatureB64, listOf(PUBLIC_KEY_B64, PUBLIC_KEY_B64_ROTATED, PUBLIC_KEY_B64_FEED_REPO))
 
     /**
      * تأیید با کلیدهای داده‌شده — همان مسیر کدِ verify برای تست واحد.
