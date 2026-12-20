@@ -57,7 +57,11 @@ class FeedFailClosedTest {
 
     // ---------- کلید واقعی اپ — مرجع پذیرش ----------
 
-    private val appKeys = listOf(FeedSecurity.PUBLIC_KEY_B64, FeedSecurity.PUBLIC_KEY_B64_ROTATED)
+    private val appKeys = listOf(
+        FeedSecurity.PUBLIC_KEY_B64,
+        FeedSecurity.PUBLIC_KEY_B64_ROTATED,
+        FeedSecurity.PUBLIC_KEY_B64_FEED_REPO
+    )
     private val content = "{\"sequence\":5,\"items\":[]}".toByteArray(Charsets.UTF_8)
 
     @Test
