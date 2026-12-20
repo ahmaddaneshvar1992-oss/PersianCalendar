@@ -13,8 +13,8 @@ android {
         applicationId = "ir.persiancalendar.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 65
-        versionName = "1.11.53"
+        versionCode = 66
+        versionName = "1.11.54"
 
         vectorDrawables {
             useSupportLibrary = true
