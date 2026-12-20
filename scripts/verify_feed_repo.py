@@ -29,6 +29,8 @@ MAIN_REPO = Path("/home/z/my-project/PersianCalendar")
 PINS = [
     "lpVtz80eClDZSxdm+GmxmBXuu3VN7ObOvjuTpQiQ6HI=",
     "Z5mIWsYEhgULQ6B3tGimJkkQCUNPN0ipslFBY8uArPw=",
+    # چرخش ۲۰۲۶-۱۲-۲۰ (کلید سوم — مخزن خوراک تازه) — اپ از ۱.۱۱.۵۴ می‌پذیرد
+    "NYSQirsAJEEkNGYq7rQ+umeNNiiKdPODLNQSl2scITU=",
 ]
 PINNED_SHA = "a78ff9b662f85dd01a34e33592ae8356ee548402"
 SIGN_HASH = "08f6ebb6131ed009cf20bd72adbd7c10fc77e300d8279a9a284622d328ddd31c"
